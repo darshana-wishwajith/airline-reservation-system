@@ -1,6 +1,6 @@
-# ✈️ Scoped-Down Airline Flight & Seat Booking Engine
+# ✈️ Airline Flight & Seat Booking Engine
 
-[![CI/CD Deployment](https://github.com/YOUR_GITHUB_USERNAME/airline-reservation-engine/actions/workflows/deploy.yml/badge.svg)](https://github.com/YOUR_GITHUB_USERNAME/airline-reservation-engine/actions)
+[![CI/CD Deployment](https://github.com/darshana-wishwajith/airline-reservation-system/actions/workflows/deploy.yml/badge.svg)](https://github.com/darshana-wishwajith/airline-reservation-system/actions)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.0-000000?style=flat&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0%20InnoDB-4479A1?style=flat&logo=mysql&logoColor=white)](https://www.mysql.com/)
@@ -26,7 +26,32 @@ Unlike conventional CRUD applications that enforce validation rules solely in ap
 
 ## 🏗️ System Architecture & Data Flow
 
-```text
-[ Presentation Layer ]      <-- HTTP GET / POST -->     [ Controller Layer ]      <-- Prepared SQL (%s) -->     [ Database Engine Layer ]
- HTML5 + Bootstrap 5 UI                                  Python 3.12 Flask Server                                MySQL 8.0+ InnoDB Engine
- (Jinja2 Templates)                                      (Gunicorn WSGI)                                         (Views / Triggers / Procedures)
+```mermaid
+graph TD
+    subgraph Presentation_Layer [1. Presentation Layer]
+        UI[HTML5 + Bootstrap 5 Web Interface]
+        Jinja[Jinja2 Dynamic Templates]
+    end
+
+    subgraph Controller_Layer [2. Application Controller Layer]
+        Flask[Python 3.12 Flask Web Server]
+        Driver[mysql-connector-python]
+    end
+
+    subgraph Database_Layer [3. Database Engine Layer - MySQL 8.0 InnoDB]
+        Views[SQL Views: vw_FlightAvailability]
+        Triggers[Triggers: AFTER INSERT / UPDATE]
+        Procedures[Stored Procedures: CancelBooking]
+        Engine[ACID Engine & Row-Level Locking]
+        Tables[(3NF Tables: Airports, Aircraft, Passengers, Flights, Bookings)]
+    end
+
+    UI <-->|HTTP GET / POST| Flask
+    Flask <--> Jinja
+    Flask --> Driver
+    Driver <-->|Parameterized SQL %s| Engine
+    Engine <--> Views
+    Engine <--> Procedures
+    Engine <--> Triggers
+    Triggers <--> Tables
+    Procedures <--> Tables
