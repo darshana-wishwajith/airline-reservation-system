@@ -1,0 +1,32 @@
+name: CI/CD Pipeline for Airline Reservation System on Azure - Docker Build and Push
+
+on:
+  push:
+    branches:
+      - main
+
+jobs: 
+  build-and-push:
+    runs-on: ubuntu-latest
+
+  steps:
+    #step 01
+    - name: Check out the repository
+      uses: actions/checkout@v2
+
+    #step 02
+    - name: Log in to Docker Hub
+      uses: docker/login-action@v2
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    #step 03
+    - name:
+      uses: docker/build-push-action@v4
+      with:
+        context: .
+        push: true
+        tags: ${{ secrets.DOCKERHUB_USERNAME }}/airline-reservation-system:latest
+
+    
