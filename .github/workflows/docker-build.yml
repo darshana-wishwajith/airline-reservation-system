@@ -29,3 +29,9 @@ jobs:
           context: .
           push: true
           tags: ${{ secrets.DOCKERHUB_USERNAME }}/airline-reservation-system:latest
+
+      #step 04
+      - name: Deploy Database Schema
+        run: |
+          mysql -h ars-db-server.mysql.database.azure.com -u ars_admin -p"${{ secrets.DB_PASSWORD }}" --ssl-mode=REQUIRED ars_db < ./database/01_schema.sql
+          
