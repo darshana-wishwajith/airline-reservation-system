@@ -34,4 +34,8 @@ jobs:
       - name: Deploy Database Schema
         run: |
           mysql -h ars-db-server.mysql.database.azure.com -u ars_admin -p"${{ secrets.DB_PASSWORD }}" --ssl-mode=REQUIRED ars_db < ./database/01_schema.sql
+
+          mysql -h ars-db-server.mysql.database.azure.com -u ars_admin -p"${{ secrets.DB_PASSWORD }}" --ssl-mode=REQUIRED ars_db < ./database/02_seed.sql
+
+          mysql -h ars-db-server.mysql.database.azure.com -u ars_admin -p"${{ secrets.DB_PASSWORD }}" --ssl-mode=REQUIRED ars_db < ./database/03_logic.sql
           
