@@ -4,7 +4,7 @@ import mysql.connector
 from mysql.connector import Error
 from dotenv import load_dotenv
 from werkzeug.security import generate_password_hash, check_password_hash
-from flask_jwt_extended import JWTManager, jwt_required, create_access_token, set_access_cookies, unset_jwt_cookies
+from flask_jwt_extended import JWTManager, jwt_required, create_access_token, set_access_cookies, unset_jwt_cookies, get_jwt_identity
 
 # import db connection
 from db import get_db_connection
@@ -141,6 +141,174 @@ def get_flights():
         cursor.close()
         conn.close()
 
+# Book a flight
+@app.route('/api/create-booking', methods=['POST'])
+@jwt_required()
+def create_booking():
+    #get passenger id from JWT session
+    passenger_id = get_jwt_identity()
+
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'request body must be a valid JSON'}), 400
+
+    flight_id = data.get('flight_id')
+    seat_no = data.get('seat_no')
+
+    if not flight_id or not seat_no:
+        return jsonify({'error': "Missing required fields: 'flight_id' and 'seat_no' are mandatory."}), 400
+
+    seat_no = str(seat_no).strip().upper()
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        #initialize ACID transaction 
+        conn.start_transaction() 
+
+        #InnoDB engine block row level locking to prevent concurrent bookings
+
+        lock_query = """
+            SELECT 
+                f.id,
+                f.base_fare,
+                f.booked_seats,
+                ac.capacity, 
+                (ac.capacity - f.booked_seats) AS remaining_seats
+            FROM Flight f JOIN Aircraft ac ON f.aircraft_id = ac.id
+            WHERE f.id = %s
+            FOR UPDATE"""
+
+        cursor.execute(lock_query, (flight_id,))
+        flight = cursor.fetchone()
+
+        if not flight:
+            conn.rollback()
+            return jsonify({"error": f"Flight with ID {flight_id} does not exists"}), 404
+
+        if flight['remaining_seats'] <= 0:
+            conn.rollback()
+            return jsonify({'error': 'Booking rejected: This flight is fully booked.', 'remaining_seats': 0}), 409
+
+        #Pre-Insert collistion check
+        seat_check_query = """
+            SELECT id FROM Booking
+            WHERE flight_id = %s AND seat_no = %s AND status = 'CONFIRMED' FOR UPDATE """
+
+        cursor.execute(seat_check_query, (flight_id, seat_no))
+
+        if cursor.fetchone():
+            conn.rollback()
+            return jsonify({'error': f"Seat '{seat_no}' is already occupied on this flight."}), 409
+
+        pass_check_query = """
+                    SELECT id FROM Booking
+                    WHERE flight_id = %s AND passenger_id = %s AND status = 'CONFIRMED' FOR UPDATE """
+        
+        cursor.execute(seat_check_query, (flight_id, passenger_id))
+
+        if cursor.fetchone():
+            conn.rollback()
+            return jsonify({'error': 'You already have an active booking on this flight'}), 409
+
+
+        #Secure Booking Insertion
+        insert_query = """
+            INSERT INTO Booking (flight_id, passenger_id, seat_no, status) VALUES (%s, %s, %s, 'CONFIRMED')"""
+
+        cursor.execute(insert_query, (flight_id, passenger_id, seat_no))
+        new_booking_id = cursor.lastrowid
+
+        #Atomic Commit
+        conn.commit()
+
+        return jsonify({
+            'status': 'Success',
+            'message': 'Flight booked successfully!',
+            'data': {
+                "booking_id": new_booking_id,
+                "flight_id": flight_id,
+                "passenger_id": passenger_id,
+                "seat_no": seat_no,
+                "status": "CONFIRMED"
+            }
+        }), 201
+
+    # except mysql.connector.IntegrityError as err:
+    #     #UNIQUE Constraint Violation
+    #     conn.rollback()
+    #     if err.errno == 1062 :
+    #         return jsonify({
+    #             'error': 'Duplicate booking: You are already booked on this flight or seat taken'
+    #         }),409
+
+    #     return jsonify({'error': 'Database constraint violation.', 'details': str(err)}), 400
+
+    except Error as e:
+        conn.rollback()
+        return jsonify({"error": "Transaction failed and rolled back.", "details": str(e)}), 500
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+#Booked Ticket Checking
+@app.route('/api/view-ticket/<int:booking_id>', methods=['GET'])
+@jwt_required()
+def view_ticket(booking_id):
+    current_passenger_id = get_jwt_identity()
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        query = """
+            SELECT 
+                b.id AS booking_reference,
+                b.seat_no,
+                b.status,
+                b.booking_date,
+                p.first_name,
+                p.last_name, 
+                p.passport,
+                p.email,
+                f.id as flight_id,
+                f.origin_code,
+                orig.name AS origin_airport,
+                orig.city AS origin_city,
+                f.destination_code,
+                dest.name AS destination_airport,
+                dest.city AS destination_city,
+                f.departure_time,
+                f.arrival_time,
+                f.base_fare
+            FROM Booking b 
+            JOIN Passenger p ON b.passenger_id = p.id
+            JOIN Flight f ON b.flight_id = f.id 
+            JOIN Airport orig ON f.origin_code = orig.code
+            JOIN Airport dest ON f.destination_code = dest.code
+            WHERE b.id = %s AND b.passenger_id = %s;
+                """
+
+        cursor.execute(query, (booking_id, current_passenger_id))
+
+        ticket = cursor.fetchone()
+
+        if not ticket:
+            return jsonify({'error': 'Booking not found or unauthorized access.'}), 404
+
+        return jsonify({"status": "Success", "data": ticket}), 200
+
+    except Error as e:
+        return jsonify({"error": "Failed to fetch boarding pass", "details": str(e)}), 500    
+
+    finally: 
+        cursor.close()
+        conn.close()
+
+#cancel booking
 @app.route('/api/cancel-booking', methods=['POST'])
 def cancel_booking():
     data = request.json
@@ -169,6 +337,111 @@ def cancel_booking():
     finally:
         cursor.close()
         conn.close()
+
+
+#update profile
+@app.route('/api/update-profile', methods=['POST'])
+@jwt_required()
+def update_profile():
+    current_passenger_id = get_jwt_identity()
+
+    data = request.json
+
+    first_name = data.get('first_name')
+    last_name = data.get('last_name')
+    mobile = data.get('mobile')
+
+    if not all (['first_name', 'last_name', 'mobile']):
+        return jsonify({'error': 'First Name, Last Name and Mobile are requilred fields!'}),400
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        conn.start_transaction()
+        query = """
+            UPDATE Passenger SET first_name = %s, last_name = %s, mobile = %s WHERE id = %s
+        """
+        cursor.execute(query, (first_name, last_name, mobile, current_passenger_id))
+
+        conn.commit()
+        return jsonify({'status': 'Success', 'details': 'Passenger profile updated successfully!'}),200
+    
+    except Error as e:
+        conn.rollback()
+        return jsonify({'error': 'Database error occured during update', 'details': str(e)}), 500
+
+    finally:
+        cursor.close()
+        conn.close()
+
+#change password
+@app.route('/api/change-password', methods=['POST'])
+@jwt_required()
+def change_password():
+    current_user_id = get_jwt_identity()
+
+    data = request.json
+    current_password = data.get('current_password')
+    new_password = data.get('new_password')
+
+    if not all(['current_password', 'new_password']):
+        return jsonify({'error': 'Current Password & New Password are required!'}), 400
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        conn.start_transaction()
+
+        if not current_user_id:
+            return jsonify({'error': 'User profile not found!'}), 404
+
+        cursor.execute("SELECT password_hash from Passenger WHERE id = %s", (current_user_id,))
+        current_password_hash = cursor.fetchone()
+
+        if not check_password_hash(current_password_hash[0], current_password):
+            return jsonify({'error': 'Incorrect current password'}), 401
+
+        new_hashed_password = generate_password_hash(new_password)
+
+        update_query = """
+            UPDATE Passenger SET password_hash = %s WHERE id = %s"""
+
+        cursor.execute(update_query, (new_hashed_password, current_user_id))
+        conn.commit()
+        return jsonify({'status': 'Success', 'details': 'Password changed successfully!'}), 200
+
+    except Error as e:
+        conn.rollback()
+        return jsonify({'error' : 'Database error occured when update the password', 'details': str(e)}), 500
+
+    finally:
+        cursor.close()
+        conn.close()
+
+#Error Handling
+# Handle 404 Not Found Errors
+@app.errorhandler(404)
+def not_found_error(error):
+    # If the error happens on a backend API route, return JSON
+    if request.path.startswith('/api/'):
+        return jsonify({'error': 'Endpoint not found'}), 404
+    
+    # If it happens on a frontend URL, return the beautiful HTML page
+    return render_template('error.html', error_code="404", error_message="Oops! We can't seem to find the page you're looking for."), 404
+
+# Handle 500 Internal Server Errors
+@app.errorhandler(500)
+def internal_error(error):
+    # Rollback database just in case the 500 was caused by a crashed transaction
+    if 'connection' in locals():
+        connection.rollback()
+        
+    if request.path.startswith('/api/'):
+        return jsonify({'error': 'Internal Server Error'}), 500
+        
+    return render_template('error.html', error_code="500", error_message="Our server encountered a database or processing error. We are looking into it!"), 500
     
 if __name__ == '__main__':
     port = int(os.environ.get('FLASK_RUN_PORT', 5000))
