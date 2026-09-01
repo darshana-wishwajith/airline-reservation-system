@@ -5,6 +5,11 @@ from mysql.connector import Error
 from dotenv import load_dotenv
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_jwt_extended import JWTManager, jwt_required, create_access_token, set_access_cookies, unset_jwt_cookies, get_jwt_identity
+import smtplib
+import secrets
+from datetime import datetime, timedelta
+from email.message import EmailMessage
+
 
 # import db connection
 from db import get_db_connection
@@ -375,6 +380,89 @@ def update_profile():
         cursor.close()
         conn.close()
 
+#forgot password (OTP)
+def send_otp_email(recipient_email,  recipient_name, otp):
+    #Authentication detials 
+    sender_email = os.environ.get('SMTP_EMAIL')
+    sender_password = os.environ.get('SMTP_PASSWORD')
+
+    #Construct the email
+    msg = EmailMessage()
+    msg['Subject'] = 'Your Password Reset OTP - Airline Reservation System'
+    msg['From'] = sender_email
+    msg['To'] = recipient_email
+
+    #email body
+    msg.set_content(
+        f"Hello {recipient_name},\n\n"
+        f"You requested a password reset. your One-Time Password (OTP) is: {otp}\n\n"
+        f"This OTP is valid for 15 minutes.\n"
+        f"If you did not request this, please ignore this email safely.\n\n"
+        f"Regards,\n"
+        f"TEAM ARS"
+    )
+
+    #connect to SMTP server and send the OTP
+    try:
+        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as smtp:
+            smtp.login(sender_email, sender_password)
+            smtp.send_message(msg)
+
+    except Exception as e:
+        print(f"Faild to send the email: {e}")
+        raise e
+
+
+@app.route('/api/forgot-password', methods=['POST'])
+def forgot_password():
+    email = request.json.get('email')
+
+    if not email:
+        return jsonify({'error': 'Email is required to send an OTP'}), 400
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        conn.start_transaction()
+
+        cursor.execute("SELECT id, first_name FROM Passenger WHERE email = %s", (email, ))
+
+        user = cursor.fetchone()
+
+        if not user:
+            return jsonify({'error': 'There is no passenger account associated with this email to send OTP'})
+
+        #Generate 6-digit OTP
+        otp = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
+        expiry_time = datetime.now() + timedelta(minutes=15)
+
+        otp_query = """
+            UPDATE Passenger SET pw_reset_otp = %s, otp_expiry = %s WHERE email = %s"""
+
+        cursor.execute(otp_query, (otp, expiry_time, email))
+
+        conn.commit()
+
+        #send the OTP email
+        send_otp_email(email, user['first_name'],otp)
+
+        return jsonify({
+
+            'status': 'Sucess',
+            'message': 'OTP has been sent sucessfulluy!',
+            'otp': str(otp),
+            'expiry_time': str(expiry_time)
+        })
+
+    except Error as e:
+        conn.rollback()
+        return jsonify({'error' : 'Error Occured when OTP is sending', 'details': str(e)}), 500
+
+    finally:
+        cursor.close()
+        conn.close()
+    
 #change password
 @app.route('/api/change-password', methods=['POST'])
 @jwt_required()
@@ -382,43 +470,77 @@ def change_password():
     current_user_id = get_jwt_identity()
 
     data = request.json
+    otp = data.get('otp')
     current_password = data.get('current_password')
     new_password = data.get('new_password')
 
-    if not all(['current_password', 'new_password']):
-        return jsonify({'error': 'Current Password & New Password are required!'}), 400
+    #there are two diffrent paths in change password route
+    #with OTP and without OTP
+    #If there is an OTP, check OTP and update the new password on database
+    #IF there is not OTP, check current password and update the new password database
 
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    try:
-        conn.start_transaction()
+    if otp:
+        try:
+            conn.start_transaction()
+            cursor.execute("SELECT id FROM Passenger WHERE id = %s AND pw_reset_otp = %s AND otp_expiry > %s", (current_user_id, otp, datetime.now()))
 
-        if not current_user_id:
-            return jsonify({'error': 'User profile not found!'}), 404
+            if not cursor.fetchone(): 
+                return jsonify({'error': 'Invalid OTP!', 'message': 'Incorrect OTP or No OTP saved on database or OTP is expired'}), 400
 
-        cursor.execute("SELECT password_hash from Passenger WHERE id = %s", (current_user_id,))
-        current_password_hash = cursor.fetchone()
+            new_hashed_password = generate_password_hash(new_password)
 
-        if not check_password_hash(current_password_hash[0], current_password):
-            return jsonify({'error': 'Incorrect current password'}), 401
+            cursor.execute("UPDATE Passenger SET password_hash = %s WHERE id = %s", (new_hashed_password, current_user_id))
 
-        new_hashed_password = generate_password_hash(new_password)
+            conn.commit()
 
-        update_query = """
-            UPDATE Passenger SET password_hash = %s WHERE id = %s"""
+            return jsonify({'status': 'Success', 'details': 'Password has been reset sucessfully!'}), 200
 
-        cursor.execute(update_query, (new_hashed_password, current_user_id))
-        conn.commit()
-        return jsonify({'status': 'Success', 'details': 'Password changed successfully!'}), 200
+        except Error as e:
+            conn.rollback()
+            return jsonify({'error' : 'Database error occured when update the password', 'details': str(e)}), 500
+        
+        finally:
+            cursor.close()
+            conn.close()
 
-    except Error as e:
-        conn.rollback()
-        return jsonify({'error' : 'Database error occured when update the password', 'details': str(e)}), 500
+        
 
-    finally:
-        cursor.close()
-        conn.close()
+    else:
+        if not all(['current_password', 'new_password']):
+            return jsonify({'error': 'Current Password & New Password are required!'}), 400
+    
+        try:
+            conn.start_transaction()
+    
+            if not current_user_id:
+                return jsonify({'error': 'User profile not found!'}), 404
+    
+            cursor.execute("SELECT password_hash from Passenger WHERE id = %s", (current_user_id,))
+            current_password_hash = cursor.fetchone()
+    
+            if not check_password_hash(current_password_hash[0], current_password):
+                return jsonify({'error': 'Incorrect current password'}), 401
+    
+            new_hashed_password = generate_password_hash(new_password)
+    
+            update_query = """
+                UPDATE Passenger SET password_hash = %s WHERE id = %s"""
+    
+            cursor.execute(update_query, (new_hashed_password, current_user_id))
+            conn.commit()
+            return jsonify({'status': 'Success', 'details': 'Password changed successfully!'}), 200
+
+    
+        except Error as e:
+            conn.rollback()
+            return jsonify({'error' : 'Database error occured when update the password', 'details': str(e)}), 500
+
+        finally:
+            cursor.close()
+            conn.close()
 
 #Error Handling
 # Handle 404 Not Found Errors
