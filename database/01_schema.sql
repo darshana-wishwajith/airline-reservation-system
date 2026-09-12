@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS Passenger(
   last_name VARCHAR(50) NOT NULL,
   mobile VARCHAR(15) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL DEFAULT '',
+  password_reset_otp VARCHAR(6) DEFAULT NULL,
+  otp_expiry DATETIME DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 
 ) ENGINE=InnoDB;
@@ -81,14 +83,18 @@ CREATE TABLE IF NOT EXISTS Booking(
   -- Foreign Keys
   FOREIGN KEY (flight_id) REFERENCES Flight(id) ON DELETE RESTRICT ON UPDATE CASCADE,
 
-  FOREIGN KEY (passenger_id) REFERENCES Passenger(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  FOREIGN KEY (passenger_id) REFERENCES Passenger(id) ON DELETE RESTRICT ON UPDATE CASCADE
+
+  -- ####################################################################################################
+  -- Removed this constraints. Because muliple seat booking mechanism isn't working with this constraints
+  -- ####################################################################################################
 
   -- Constraints
   -- Same passenger can't book same flight twice
-  UNIQUE (flight_id, passenger_id),
+  -- UNIQUE (flight_id, passenger_id),
 
   -- two passengers can't book the same seat on same flight
-  UNIQUE (flight_id, seat_no)
+  -- UNIQUE (flight_id, seat_no)
 
 ) ENGINE=InnoDB;
 

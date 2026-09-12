@@ -158,12 +158,15 @@ def create_booking():
         return jsonify({'error': 'request body must be a valid JSON'}), 400
 
     flight_id = data.get('flight_id')
-    seat_no = data.get('seat_no')
+    seat_numbers = data.get('seat_numbers')
 
-    if not flight_id or not seat_no:
-        return jsonify({'error': "Missing required fields: 'flight_id' and 'seat_no' are mandatory."}), 400
+    if not flight_id or not seat_numbers or not isinstance(seat_numbers, list):
+        return jsonify({'error': "Missing required fields: 'flight_id' and 'seat_numbers' are mandatory. seat_numbers is an array"}), 400
 
-    seat_no = str(seat_no).strip().upper()
+    # seat_no = str(seat_no).strip().upper()
+    
+    seat_numbers = [str(s).strip().upper() for s in seat_numbers]
+    quantity = len(seat_numbers)
 
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -192,50 +195,54 @@ def create_booking():
             conn.rollback()
             return jsonify({"error": f"Flight with ID {flight_id} does not exists"}), 404
 
-        if flight['remaining_seats'] <= 0:
+        if flight['remaining_seats'] < quantity:
             conn.rollback()
-            return jsonify({'error': 'Booking rejected: This flight is fully booked.', 'remaining_seats': 0}), 409
+            return jsonify({'error': f'Booking rejected: Only {flight["remaining_seats"]} seats left.', 'remaining_seats': flight['remaining_seats']}), 409
 
-        #Pre-Insert collistion check
-        seat_check_query = """
-            SELECT id FROM Booking
-            WHERE flight_id = %s AND seat_no = %s AND status = 'CONFIRMED' FOR UPDATE """
+        #Pre-Insert collistion check'
+        format_strings = ','.join(['%s'] * quantity)
+        seat_check_query = f"""
+            SELECT seat_no FROM Booking
+            WHERE flight_id = %s AND status = 'CONFIRMED' AND seat_no IN ({format_strings}) FOR UPDATE """
 
-        cursor.execute(seat_check_query, (flight_id, seat_no))
+        cursor.execute(seat_check_query, [flight_id] + seat_numbers)
+        taken_seats = cursor.fetchall()
 
-        if cursor.fetchone():
+        if taken_seats:
             conn.rollback()
-            return jsonify({'error': f"Seat '{seat_no}' is already occupied on this flight."}), 409
+            taken_list = [s['seat_no'] for s in taken_seats]
+            return jsonify({'error': f"Seats {taken_list} are already occupied on this flight."}), 409
 
-        pass_check_query = """
-                    SELECT id FROM Booking
-                    WHERE flight_id = %s AND passenger_id = %s AND status = 'CONFIRMED' FOR UPDATE """
+        # pass_check_query = """
+        #             SELECT id FROM Booking
+        #             WHERE flight_id = %s AND passenger_id = %s AND status = 'CONFIRMED' FOR UPDATE """
         
-        cursor.execute(seat_check_query, (flight_id, passenger_id))
+        # cursor.execute(seat_check_query, (flight_id, passenger_id))
 
-        if cursor.fetchone():
-            conn.rollback()
-            return jsonify({'error': 'You already have an active booking on this flight'}), 409
+        # if cursor.fetchone():
+        #     conn.rollback()
+        #     return jsonify({'error': 'You already have an active booking on this flight'}), 409
 
 
         #Secure Booking Insertion
         insert_query = """
             INSERT INTO Booking (flight_id, passenger_id, seat_no, status) VALUES (%s, %s, %s, 'CONFIRMED')"""
 
-        cursor.execute(insert_query, (flight_id, passenger_id, seat_no))
-        new_booking_id = cursor.lastrowid
+        booking_data = [(flight_id, passenger_id, seat) for seat in seat_numbers]
+
+        cursor.executemany(insert_query, booking_data)
+        # new_booking_id = cursor.lastrowid
 
         #Atomic Commit
         conn.commit()
 
         return jsonify({
             'status': 'Success',
-            'message': 'Flight booked successfully!',
+            'message': f'{quantity} seats booked successfully!',
             'data': {
-                "booking_id": new_booking_id,
                 "flight_id": flight_id,
                 "passenger_id": passenger_id,
-                "seat_no": seat_no,
+                "seat_numbers": seat_numbers,
                 "status": "CONFIRMED"
             }
         }), 201
@@ -258,11 +265,10 @@ def create_booking():
         cursor.close()
         conn.close()
 
-
 #Booked Ticket Checking
-@app.route('/api/view-ticket/<int:booking_id>', methods=['GET'])
+@app.route('/api/view-ticket/<int:flight_id>', methods=['GET'])
 @jwt_required()
-def view_ticket(booking_id):
+def view_ticket(flight_id):
     current_passenger_id = get_jwt_identity()
 
     conn = get_db_connection()
@@ -294,17 +300,26 @@ def view_ticket(booking_id):
             JOIN Flight f ON b.flight_id = f.id 
             JOIN Airport orig ON f.origin_code = orig.code
             JOIN Airport dest ON f.destination_code = dest.code
-            WHERE b.id = %s AND b.passenger_id = %s;
-                """
+            WHERE b.flight_id = %s AND b.passenger_id = %s AND b.status = 'CONFIRMED';
+        """
 
-        cursor.execute(query, (booking_id, current_passenger_id))
+        cursor.execute(query, (flight_id, current_passenger_id))
 
-        ticket = cursor.fetchone()
+        tickets = cursor.fetchall()
 
-        if not ticket:
+        if not tickets:
             return jsonify({'error': 'Booking not found or unauthorized access.'}), 404
 
-        return jsonify({"status": "Success", "data": ticket}), 200
+        boarding_pass = tickets[0].copy()
+        boarding_pass['seats'] = [
+            {"booking_reference": t['booking_reference'], "seat_no": t['seat_no']} 
+            for t in tickets
+        ]
+        # Clean up the single seat references from the root dictionary
+        del boarding_pass['booking_reference']
+        del boarding_pass['seat_no']
+
+        return jsonify({"status": "Success", "data": boarding_pass}), 200
 
     except Error as e:
         return jsonify({"error": "Failed to fetch boarding pass", "details": str(e)}), 500    
@@ -317,22 +332,27 @@ def view_ticket(booking_id):
 @app.route('/api/cancel-booking', methods=['POST'])
 def cancel_booking():
     data = request.json
-    booking_id = data.get('booking_id')
+    booking_ids = data.get('booking_ids')
 
     # input validation for missing data
-    if not booking_id:
+    if not booking_ids or not isinstance(booking_ids, list) or len(booking_ids) == 0:
         # Bad Request
-        return jsonify({'status': 'Error', 'Message': 'Booking ID is required!'}), 400 
+        return jsonify({'status': 'Error', 'Message': 'Booking IDs are required as an array!'}), 400 
 
     conn = get_db_connection()
     cursor = conn.cursor()
 
     try:
         conn.start_transaction()
-        cursor.callproc('CancelBooking', [booking_id])
+        for b_id in booking_ids:
+            cursor.callproc('CancelBooking', [b_id])
+
         conn.commit()
 
-        return jsonify({'status': 'Success', 'message': f'Booking {booking_id} is cancelled!'}), 200
+        return jsonify({
+            'status': 'Success', 
+            'message': f'{len(booking_ids)} bookings have been cancelled successfully!'
+        }), 200
 
     except Error as e:
         conn.rollback()
@@ -342,7 +362,6 @@ def cancel_booking():
     finally:
         cursor.close()
         conn.close()
-
 
 #update profile
 @app.route('/api/update-profile', methods=['POST'])
@@ -411,7 +430,6 @@ def send_otp_email(recipient_email,  recipient_name, otp):
     except Exception as e:
         print(f"Faild to send the email: {e}")
         raise e
-
 
 @app.route('/api/forgot-password', methods=['POST'])
 def forgot_password():
