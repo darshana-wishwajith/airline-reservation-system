@@ -4,3 +4,4 @@ gunicorn==21.2.0
 python-dotenv
 Flask-JWT-Extended
 Werkzeug
+Flask-CORS

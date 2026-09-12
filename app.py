@@ -9,6 +9,7 @@ import smtplib
 import secrets
 from datetime import datetime, timedelta
 from email.message import EmailMessage
+from flask_cors import CORS
 
 
 # import db connection
@@ -18,6 +19,8 @@ load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "super-secret")
+# Allow your React frontend to send requests and secure JWT cookies
+CORS(app, supports_credentials=True, origins=["http://localhost:5173"])
 
 #JWT Config
 app.config['JWT_SECRET_KEY'] = os.environ.get("FLASK_SECRET_KEY", "super-secret")
@@ -27,9 +30,12 @@ app.config['JWT_COOKIE_CSRF_PROTECT'] = False
 jwt = JWTManager(app)
 
 # App Routes
-@app.route('/')
-def home():
-    return render_template('index.html')
+
+#this route is not used in the current version of the application, Decuppled React Server used instead but it can be used to serve a frontend page if needed.
+
+# @app.route('/')  
+# def home():
+#     return render_template('index.html')
 
 #Passenger registration
 @app.route('/api/register', methods=['POST'])
@@ -564,24 +570,12 @@ def change_password():
 # Handle 404 Not Found Errors
 @app.errorhandler(404)
 def not_found_error(error):
-    # If the error happens on a backend API route, return JSON
-    if request.path.startswith('/api/'):
-        return jsonify({'error': 'Endpoint not found'}), 404
-    
-    # If it happens on a frontend URL, return the beautiful HTML page
-    return render_template('error.html', error_code="404", error_message="Oops! We can't seem to find the page you're looking for."), 404
+    return jsonify({'error': 'Endpoint not found!'}), 404
 
 # Handle 500 Internal Server Errors
 @app.errorhandler(500)
 def internal_error(error):
-    # Rollback database just in case the 500 was caused by a crashed transaction
-    if 'connection' in locals():
-        connection.rollback()
-        
-    if request.path.startswith('/api/'):
-        return jsonify({'error': 'Internal Server Error'}), 500
-        
-    return render_template('error.html', error_code="500", error_message="Our server encountered a database or processing error. We are looking into it!"), 500
+    return jsonify({'error': 'Internal Server Error!'}), 500
     
 if __name__ == '__main__':
     port = int(os.environ.get('FLASK_RUN_PORT', 5000))
