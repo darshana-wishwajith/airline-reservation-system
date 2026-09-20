@@ -11,10 +11,17 @@ DROP FUNCTION IF EXISTS CalculateBaggageFee;
 CREATE VIEW vw_FlightAvailability AS
 SELECT
     f.id AS flight_id,
+    f.origin_code,
+    a_origin.name AS origin_airport,
     a_origin.city AS origin_city,
+    f.destination_code,
+    a_dest.name AS destination_airport,
     a_dest.city AS destination_city,
     f.departure_time, 
+    f.departure_time,
+    f.arrival_time,
     f.base_fare,
+    ac.model AS aircraft_model,
     ac.capacity AS total_seats,
     f.booked_seats,
     (ac.capacity - f.booked_seats) AS remaining_seats
