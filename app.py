@@ -133,6 +133,42 @@ def logout_passenger():
     unset_jwt_cookies(response)
     return response, 200
 
+#get user profile
+@app.route('/api/me', methods=['GET'])
+@jwt_required()
+def get_user_profile():
+    cuurent_user = get_jwt_identity()
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        query = """
+            SELECT id, email, passport, first_name, last_name, mobile, created_at FROM Passenger WHERE id = %s"""
+
+        cursor.execute(query, (cuurent_user,))
+        user_data = cursor.fetchone()
+
+        if not user_data:
+            return jsonify({
+                'error': 'Profile data not found!'
+            }), 404
+
+        return jsonify({
+            'status': "Success",
+            'user_data': user_data
+        })
+
+    except Error as e:
+        return jsonify({
+            'error': 'Error Occured while fetching profile data',
+            'details': str(e)
+        }), 500
+
+    finally:
+        cursor.close()
+        conn.close()
+    
 # Get flight schedules (Read API)
 @app.route('/api/flights', methods=['GET'])
 def get_flights():
@@ -334,6 +370,88 @@ def view_ticket(flight_id):
         cursor.close()
         conn.close()
 
+#my bookings
+@app.route('/api/my-bookings', methods=['GET'])
+@jwt_required()
+def get_my_bookings():
+    # Securely retrieve the authenticated passenger's ID from JWT cookie
+    current_passenger_id = get_jwt_identity()
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        # Multi-table JOIN linking Booking, Flight, and Airport entities
+        # Aggregates multi-seat reservations per flight for the UI
+        query = """
+            SELECT 
+                b.flight_id,
+                f.origin_code,
+                orig.name AS origin_airport,
+                orig.city AS origin_city,
+                f.destination_code,
+                dest.name AS destination_airport,
+                dest.city AS destination_city,
+                f.departure_time,
+                f.arrival_time,
+                f.base_fare,
+                GROUP_CONCAT(b.id ORDER BY b.seat_no ASC) AS booking_ids,
+                GROUP_CONCAT(b.seat_no ORDER BY b.seat_no ASC SEPARATOR ', ') AS seats,
+                COUNT(b.id) AS seat_count,
+                MAX(b.status) AS status,
+                MAX(b.booking_date) AS latest_booking_date
+            FROM Booking b
+            JOIN Flight f ON b.flight_id = f.id
+            JOIN Airport orig ON f.origin_code = orig.code
+            JOIN Airport dest ON f.destination_code = dest.code
+            WHERE b.passenger_id = %s
+            GROUP BY 
+                b.flight_id,
+                f.origin_code,
+                orig.name,
+                orig.city,
+                f.destination_code,
+                dest.name,
+                dest.city,
+                f.departure_time,
+                f.arrival_time,
+                f.base_fare
+            ORDER BY f.departure_time DESC;
+        """
+        cursor.execute(query, (current_passenger_id,))
+        bookings = cursor.fetchall()
+
+        # Format aggregated fields into clean lists for the React client
+        for item in bookings:
+            if item.get('booking_ids'):
+                item['booking_ids'] = [int(bid) for bid in item['booking_ids'].split(',')]
+            else:
+                item['booking_ids'] = []
+
+            if item.get('seats'):
+                item['seats'] = [s.strip() for s in item['seats'].split(',')]
+            else:
+                item['seats'] = []
+
+            # Compute total price for the trip (base_fare * seat_count)
+            item['total_fare'] = float(item['base_fare']) * item['seat_count']
+
+        return jsonify({
+            "status": "Success",
+            "count": len(bookings),
+            "data": bookings
+        }), 200
+
+    except Error as e:
+        return jsonify({
+            "error": "Failed to fetch passenger booking history.",
+            "details": str(e)
+        }), 500
+
+    finally:
+        cursor.close()
+        conn.close()
+
 #cancel booking
 @app.route('/api/cancel-booking', methods=['POST'])
 def cancel_booking():
@@ -462,7 +580,7 @@ def forgot_password():
         expiry_time = datetime.now() + timedelta(minutes=15)
 
         otp_query = """
-            UPDATE Passenger SET pw_reset_otp = %s, otp_expiry = %s WHERE email = %s"""
+            UPDATE Passenger SET password_reset_otp = %s, otp_expiry = %s WHERE email = %s"""
 
         cursor.execute(otp_query, (otp, expiry_time, email))
 
@@ -509,7 +627,7 @@ def change_password():
     if otp:
         try:
             conn.start_transaction()
-            cursor.execute("SELECT id FROM Passenger WHERE id = %s AND pw_reset_otp = %s AND otp_expiry > %s", (current_user_id, otp, datetime.now()))
+            cursor.execute("SELECT id FROM Passenger WHERE id = %s AND password_reset_otp = %s AND otp_expiry > %s", (current_user_id, otp, datetime.now()))
 
             if not cursor.fetchone(): 
                 return jsonify({'error': 'Invalid OTP!', 'message': 'Incorrect OTP or No OTP saved on database or OTP is expired'}), 400
