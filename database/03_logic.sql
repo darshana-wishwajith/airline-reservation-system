@@ -17,7 +17,6 @@ SELECT
     f.destination_code,
     a_dest.name AS destination_airport,
     a_dest.city AS destination_city,
-    f.departure_time, 
     f.departure_time,
     f.arrival_time,
     f.base_fare,
