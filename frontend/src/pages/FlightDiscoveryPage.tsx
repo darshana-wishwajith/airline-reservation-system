@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/lib/api";
 import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Plane,
@@ -662,9 +663,9 @@ export default function FlightDiscoveryPage() {
         const originCode = parseCode(origin);
         const destCode = parseCode(destination);
 
-        let url = "http://localhost:5000/api/flights";
+        let url = `${API_BASE_URL}/api/flights`;
         if (originCode && destCode) {
-          url = `http://localhost:5000/api/search?origin=${encodeURIComponent(originCode)}&destination=${encodeURIComponent(destCode)}`;
+          url = `${API_BASE_URL}/api/search?origin=${encodeURIComponent(originCode)}&destination=${encodeURIComponent(destCode)}`;
         }
 
         const response = await fetch(url);
