@@ -19,13 +19,19 @@ load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "super-secret")
-# Allow your React frontend to send requests and secure JWT cookies
-CORS(app, supports_credentials=True, origins=["http://localhost:5173"])
+# Allow your React frontend to send requests and secure JWT cookies.
+# FRONTEND_ORIGINS is a comma-separated list, e.g. "https://my-app.vercel.app,http://localhost:5173"
+FRONTEND_ORIGINS = [o.strip() for o in os.environ.get("FRONTEND_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
+CORS(app, supports_credentials=True, origins=FRONTEND_ORIGINS)
+# Set JWT_CROSS_SITE=true in Azure when the frontend is on a different domain (e.g. Vercel).
+# Browsers only send cross-site cookies when they are SameSite=None and Secure.
+JWT_CROSS_SITE = os.environ.get("JWT_CROSS_SITE", "false").lower() == "true"
 
 #JWT Config
 app.config['JWT_SECRET_KEY'] = os.environ.get("FLASK_SECRET_KEY", "super-secret")
 app.config['JWT_TOKEN_LOCATION'] = ['cookies']
-app.config['JWT_COOKIE_SECURE'] = False #HTTPS
+app.config['JWT_COOKIE_SECURE'] = JWT_CROSS_SITE #HTTPS (required when SameSite=None)
+app.config['JWT_COOKIE_SAMESITE'] = 'None' if JWT_CROSS_SITE else 'Lax'
 app.config['JWT_COOKIE_CSRF_PROTECT'] = False
 jwt = JWTManager(app)
 

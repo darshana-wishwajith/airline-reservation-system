@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/lib/api";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   PlaneTakeoff,
@@ -295,7 +296,7 @@ export default function BoardingPassReceiptPage() {
     let isMounted = true;
     const fetchTicket = async () => {
       try {
-        const res = await fetch(`http://localhost:5000/api/view-ticket/${flightId}`, {
+        const res = await fetch(`${API_BASE_URL}/api/view-ticket/${flightId}`, {
           credentials: "include",
         });
         if (res.ok) {

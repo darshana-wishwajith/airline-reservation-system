@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/lib/api";
 import { useState, useEffect, useRef } from "react";
 import {
   Plane,
@@ -587,7 +588,7 @@ export default function LandingPage() {
     const fetchFlights = async () => {
       try {
         setIsLoading(true);
-        const response = await fetch("http://localhost:5000/api/flights");
+        const response = await fetch(`${API_BASE_URL}/api/flights`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
         if (isMounted && Array.isArray(data) && data.length > 0) {

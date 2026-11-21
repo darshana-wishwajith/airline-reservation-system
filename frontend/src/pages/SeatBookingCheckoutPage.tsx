@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/lib/api";
 import { useState, useEffect, useMemo } from "react";
 import {
   Plane,
@@ -400,7 +401,7 @@ export default function SeatBookingCheckoutPage() {
     const fetchLiveFlight = async () => {
       try {
         // Try live endpoints
-        const res = await fetch(`http://localhost:5000/api/flights/${flight.flight_id}`);
+        const res = await fetch(`${API_BASE_URL}/api/flights/${flight.flight_id}`);
         if (res.ok) {
           const liveData = await res.json();
           if (isMounted && liveData) {
@@ -427,7 +428,7 @@ export default function SeatBookingCheckoutPage() {
     let isMounted = true;
     const fetchPassenger = async () => {
       try {
-        const res = await fetch("http://localhost:5000/api/me", {
+        const res = await fetch(`${API_BASE_URL}/api/me`, {
           credentials: "include",
         });
         if (res.ok) {
@@ -626,7 +627,7 @@ export default function SeatBookingCheckoutPage() {
 
       let response: Response | null = null;
       try {
-        response = await fetch("http://localhost:5000/api/create-booking", {
+        response = await fetch(`${API_BASE_URL}/api/create-booking`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
@@ -634,7 +635,7 @@ export default function SeatBookingCheckoutPage() {
         });
 
         if (response.status === 404) {
-          response = await fetch("http://localhost:5000/api/book", {
+          response = await fetch(`${API_BASE_URL}/api/book`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
