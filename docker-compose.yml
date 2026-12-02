@@ -1,5 +1,5 @@
 services:
-  web:
+  backend:
     build: .
     ports: 
       - "5000:5000"
@@ -17,6 +17,24 @@ services:
 
     volumes:
       - .:/app
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    ports:
+      - "5173:5173"
+    environment:
+      # The browser runs on your machine, so it reaches Flask via localhost:5000
+      - VITE_API_URL=http://localhost:5000
+      # Windows bind mounts don't send file-change events; poll for hot reload
+      - VITE_USE_POLLING=true
+    volumes:
+      - ./frontend:/app
+      # Keep the container's Linux node_modules instead of the host's Windows one
+      - /app/node_modules
+    depends_on:
+      - backend
 
   db:
     image: mysql:8.0

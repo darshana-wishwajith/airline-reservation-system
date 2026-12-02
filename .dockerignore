@@ -1,0 +1,10 @@
+# Keep the Python backend image small: the frontend has its own image
+frontend/
+.git
+.github
+__pycache__/
+*.pyc
+.venv
+venv/
+.env
+database/*.mwb*
