@@ -13,6 +13,12 @@ export default defineConfig({
     react(),
     tailwindcss()
   ],
+  server: {
+    watch: {
+      // Set VITE_USE_POLLING=true when running inside Docker on Windows/macOS
+      usePolling: process.env.VITE_USE_POLLING === "true",
+    },
+  },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
