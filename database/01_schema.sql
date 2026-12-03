@@ -2,11 +2,10 @@ CREATE DATABASE IF NOT EXISTS ars_db;
 USE ars_db;
 
 -- IDEMPOTENT SETUP
-DROP TABLE IF EXISTS Booking;
-DROP TABLE IF EXISTS Flight;
-DROP TABLE IF EXISTS Passenger;
-DROP TABLE IF EXISTS Aircraft;
-DROP TABLE IF EXISTS Airport;
+-- This script runs on every deploy (CI/CD), so it must NEVER drop tables:
+-- that would delete all production users and bookings.
+-- CREATE TABLE IF NOT EXISTS leaves existing tables and data untouched.
+-- To change an existing table, add an ALTER TABLE migration instead.
 
 -- Airport Table (Parent Table)
 CREATE TABLE IF NOT EXISTS Airport(
