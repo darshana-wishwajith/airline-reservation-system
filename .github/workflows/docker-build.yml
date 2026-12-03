@@ -22,15 +22,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      #step 03
-      - name: Build and Push Docker image # ADDED MISSING NAME HERE
-        uses: docker/build-push-action@v4
-        with:
-          context: .
-          push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/airline-reservation-system:latest
-
-      #step 04
+      #step 03 - migrate the database BEFORE the new backend image goes live
       - name: Deploy Database Schema
         env:
           MYSQL_PWD: ${{ secrets.DB_PASSWORD }}
@@ -52,4 +44,18 @@ jobs:
 
           # Views, triggers, procedures and indexes (safe to re-run)
           $DB < ./database/03_logic.sql
+
+          # Auth columns: Google sign-in, email verification, hashed codes (safe to re-run)
+          $DB < ./database/04_auth_migration.sql
+
+          # Seat integrity index, audit log + trigger, admin role (safe to re-run)
+          $DB < ./database/05_integrity_admin.sql
           
+
+      #step 04 - pushing the image triggers the Azure webhook deploy
+      - name: Build and Push Docker image # ADDED MISSING NAME HERE
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/airline-reservation-system:latest

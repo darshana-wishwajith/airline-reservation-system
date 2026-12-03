@@ -1,4 +1,5 @@
-import { API_BASE_URL } from "../lib/api";
+import { apiFetch, useAuth } from "@/lib/auth";
+import AuthMenu from "@/components/auth/AuthMenu";
 import { useState, useEffect, useMemo } from "react";
 import {
   Plane,
@@ -10,7 +11,6 @@ import {
   AlertCircle,
   ShieldCheck,
   Luggage,
-  Users,
   CreditCard,
   Lock,
   Sun,
@@ -121,121 +121,6 @@ function getSeatCabinClass(seatCoord: string): CabinClassConfig {
 }
 
 /* =========================================================================
-   VERIFIED MOCK FALLBACK INVENTORY
-========================================================================= */
-const MOCK_FLIGHT_CATALOG: Record<number, FlightDetail> = {
-  101: {
-    flight_id: 101,
-    flight_number: "ST-102",
-    origin_code: "CMB",
-    origin_city: "Colombo",
-    origin_airport: "Bandaranaike Intl Airport",
-    destination_code: "JFK",
-    destination_city: "New York",
-    destination_airport: "John F. Kennedy Intl Airport",
-    departure_time: "2026-10-24T14:30:00Z",
-    arrival_time: "2026-10-25T07:15:00Z",
-    base_fare: 850.0,
-    aircraft_model: "Boeing 777-300ER",
-    capacity: 150,
-    booked_seats: 24,
-    occupied_seats: [
-      "1A", "1B", "2C", "3D", "4F", "5A", "6B", "7C", "8E", "9F",
-      "12A", "12B", "14C", "15D", "16F", "18A", "19B", "20C", "21D", "22E",
-    ],
-  },
-  102: {
-    flight_id: 102,
-    flight_number: "ST-204",
-    origin_code: "CMB",
-    origin_city: "Colombo",
-    origin_airport: "Bandaranaike Intl Airport",
-    destination_code: "LHR",
-    destination_city: "London",
-    destination_airport: "Heathrow Airport",
-    departure_time: "2026-10-25T08:15:00Z",
-    arrival_time: "2026-10-25T15:40:00Z",
-    base_fare: 720.0,
-    aircraft_model: "Airbus A350-900",
-    capacity: 150,
-    booked_seats: 18,
-    occupied_seats: [
-      "1A", "1B", "1C", "2D", "3F", "5A", "5B",
-      "7C", "8D", "12C", "14D", "15A", "15B",
-      "18E", "20F", "22A", "22B", "25C",
-    ],
-  },
-  103: {
-    flight_id: 103,
-    flight_number: "ST-309",
-    origin_code: "DXB",
-    origin_city: "Dubai",
-    origin_airport: "Dubai Intl Airport",
-    destination_code: "SIN",
-    destination_city: "Singapore",
-    destination_airport: "Changi Airport",
-    departure_time: "2026-10-25T21:45:00Z",
-    arrival_time: "2026-10-26T09:20:00Z",
-    base_fare: 540.0,
-    aircraft_model: "Boeing 787-9 Dreamliner",
-    capacity: 150,
-    booked_seats: 26,
-    occupied_seats: ["1A", "2B", "3C", "4D", "6E", "10A", "11B", "12C", "14D", "17F", "20A", "22C"],
-  },
-  104: {
-    flight_id: 104,
-    flight_number: "ST-415",
-    origin_code: "HND",
-    origin_city: "Tokyo",
-    origin_airport: "Haneda Airport",
-    destination_code: "LAX",
-    destination_city: "Los Angeles",
-    destination_airport: "Los Angeles Intl Airport",
-    departure_time: "2026-10-26T17:00:00Z",
-    arrival_time: "2026-10-26T10:50:00Z",
-    base_fare: 960.0,
-    aircraft_model: "Airbus A380-800",
-    capacity: 150,
-    booked_seats: 38,
-    occupied_seats: ["1A", "1B", "1C", "1D", "2A", "2B", "5C", "6D", "8F", "12A", "12B", "14E", "15F", "20A"],
-  },
-  105: {
-    flight_id: 105,
-    flight_number: "ST-528",
-    origin_code: "LHR",
-    origin_city: "London",
-    origin_airport: "Heathrow Airport",
-    destination_code: "JFK",
-    destination_city: "New York",
-    destination_airport: "John F. Kennedy Intl Airport",
-    departure_time: "2026-10-27T11:20:00Z",
-    arrival_time: "2026-10-27T14:45:00Z",
-    base_fare: 610.0,
-    aircraft_model: "Boeing 777-300ER",
-    capacity: 150,
-    booked_seats: 42,
-    occupied_seats: ["1A", "1C", "2B", "3D", "4F", "7A", "8C", "12C", "12D", "14F", "18A", "22B", "24D"],
-  },
-  106: {
-    flight_id: 106,
-    flight_number: "ST-108",
-    origin_code: "SIN",
-    origin_city: "Singapore",
-    origin_airport: "Changi Airport",
-    destination_code: "CMB",
-    destination_city: "Colombo",
-    destination_airport: "Bandaranaike Intl Airport",
-    departure_time: "2026-10-28T19:10:00Z",
-    arrival_time: "2026-10-28T20:45:00Z",
-    base_fare: 390.0,
-    aircraft_model: "Airbus A320neo",
-    capacity: 150,
-    booked_seats: 12,
-    occupied_seats: ["1A", "2B", "5C", "9D", "12F", "15A", "18C"],
-  },
-};
-
-/* =========================================================================
    DATE & TIME FORMATTING HELPERS
 ========================================================================= */
 function formatTimeOnly(isoString?: string): string {
@@ -297,29 +182,94 @@ function formatExpiry(value: string): string {
 }
 
 /* =========================================================================
+   LOADER: fetch the real flight + occupied seats before showing the cabin
+========================================================================= */
+type ApiFlight = Omit<FlightDetail, "base_fare" | "capacity"> & {
+  base_fare: number | string;
+  total_seats: number;
+  departed: boolean;
+};
+
+function flightIdFromUrl(): number | null {
+  if (typeof window === "undefined") return null;
+  // Path like /book/:flight_id, or ?flight_id=102
+  const pathMatch = window.location.pathname.match(/\/book\/(\d+)/);
+  const raw = pathMatch?.[1] ?? new URLSearchParams(window.location.search).get("flight_id");
+  const id = raw ? parseInt(raw, 10) : NaN;
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export default function SeatBookingCheckoutPage() {
+  const flightId = useMemo(() => flightIdFromUrl(), []);
+  const [flight, setFlight] = useState<FlightDetail | null>(null);
+  const [error, setError] = useState<string | null>(
+    flightId ? null : "No flight was selected. Choose a flight from the schedule."
+  );
+
+  useEffect(() => {
+    if (!flightId) return;
+    let isMounted = true;
+    (async () => {
+      try {
+        const res = await apiFetch(`/api/flights/${flightId}`);
+        const data = await res.json().catch(() => ({}));
+        if (!isMounted) return;
+        if (res.status === 404) {
+          setError("This flight does not exist. It may have been removed from the schedule.");
+        } else if (!res.ok) {
+          setError(data.error || "We couldn't load this flight. Please try again.");
+        } else if ((data as ApiFlight).departed) {
+          setError("This flight has already departed and can no longer be booked.");
+        } else {
+          const f = data as ApiFlight;
+          setFlight({
+            ...f,
+            flight_number: f.flight_number || `ST-${f.flight_id}`,
+            base_fare: Number(f.base_fare),
+            capacity: f.total_seats,
+            occupied_seats: f.occupied_seats || [],
+          });
+        }
+      } catch {
+        if (isMounted) setError("We couldn't reach the booking server. Check your connection and try again.");
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, [flightId]);
+
+  if (flight) return <SeatBookingCheckout initialFlight={flight} />;
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0F19] px-4">
+      {error ? (
+        <div className="max-w-md w-full rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/70 backdrop-blur-xl p-8 text-center shadow-xl">
+          <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-amber-500" />
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">Flight unavailable</h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{error}</p>
+          <a
+            href="/flights"
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            <Search className="h-4 w-4" /> Browse flights
+          </a>
+        </div>
+      ) : (
+        <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+      )}
+    </div>
+  );
+}
+
+/* =========================================================================
    MAIN CABIN SEAT SELECTOR & CHECKOUT COMPONENT
 ========================================================================= */
-export default function SeatBookingCheckoutPage() {
+function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail }) {
   const { theme, setTheme } = useTheme();
 
-  // Helper to extract flight ID from route or query params
-  const initialFlightId = useMemo(() => {
-    if (typeof window === "undefined") return 102;
-    // Check path like /book/:flight_id or /booking/:flight_id
-    const pathMatch = window.location.pathname.match(/\/book(?:ing)?\/(\d+)/);
-    if (pathMatch && pathMatch[1]) return parseInt(pathMatch[1], 10);
-
-    // Check search params like ?flight_id=102
-    const searchParam = new URLSearchParams(window.location.search).get("flight_id");
-    if (searchParam) return parseInt(searchParam, 10);
-
-    return 102; // Default fallback
-  }, []);
-
   // Flight & Seat Selection State
-  const [flight, setFlight] = useState<FlightDetail>(() => {
-    return MOCK_FLIGHT_CATALOG[initialFlightId] || MOCK_FLIGHT_CATALOG[102];
-  });
+  const [flight, setFlight] = useState<FlightDetail>(initialFlight);
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -341,7 +291,7 @@ export default function SeatBookingCheckoutPage() {
 
   // Simulated Payment Form Fields
   const [cardDetails, setCardDetails] = useState({
-    name: "Darshana Wishwajith",
+    name: "",
     number: "4242 4242 4242 4242",
     expiry: "12/28",
     cvc: "888",
@@ -374,14 +324,16 @@ export default function SeatBookingCheckoutPage() {
     };
   } | null>(null);
 
-  // Passenger Contact Details State
-  const [passenger, setPassenger] = useState<PassengerProfile>({
-    first_name: "Darshana",
-    last_name: "Wishwajith",
-    email: "darshana@skytrust.com",
-    passport: "N8923411",
-    mobile: "+94 77 123 4567",
-  });
+  // Passenger Contact Details: always the signed-in passenger
+  const { user, loading: authLoading } = useAuth();
+  const passenger: PassengerProfile = {
+    id: user?.id,
+    first_name: user?.first_name ?? "",
+    last_name: user?.last_name ?? "",
+    email: user?.email ?? "",
+    passport: user?.passport ?? "",
+    mobile: user?.mobile ?? "",
+  };
 
   // Theme Detection Helper
   const isDark =
@@ -394,73 +346,26 @@ export default function SeatBookingCheckoutPage() {
     setTheme(isDark ? "light" : "dark");
   };
 
-  // 1. Fetch live flight data & occupied seats from Flask backend if available
+  // 2. Booking requires a signed-in passenger with a complete profile
   useEffect(() => {
-    let isMounted = true;
+    if (authLoading) return;
+    const here = encodeURIComponent(window.location.pathname + window.location.search);
+    if (!user) {
+      window.location.assign(`/login?redirect=${here}`);
+    } else if (!user.profile_complete) {
+      window.location.assign(`/complete-profile?redirect=${here}`);
+    }
+  }, [authLoading, user]);
 
-    const fetchLiveFlight = async () => {
-      try {
-        // Try live endpoints
-        const res = await fetch(`${API_BASE_URL}/api/flights/${flight.flight_id}`);
-        if (res.ok) {
-          const liveData = await res.json();
-          if (isMounted && liveData) {
-            setFlight((prev) => ({
-              ...prev,
-              ...liveData,
-              occupied_seats: liveData.occupied_seats || prev.occupied_seats,
-            }));
-          }
-        }
-      } catch {
-        // Graceful fallback to verified offline mock
-      }
-    };
-
-    fetchLiveFlight();
-    return () => {
-      isMounted = false;
-    };
-  }, [flight.flight_id]);
-
-  // 2. Fetch authenticated passenger profile from /api/me
-  useEffect(() => {
-    let isMounted = true;
-    const fetchPassenger = async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/me`, {
-          credentials: "include",
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted && data?.user_data) {
-            setPassenger({
-              id: data.user_data.id,
-              first_name: data.user_data.first_name || "Guest",
-              last_name: data.user_data.last_name || "Traveler",
-              email: data.user_data.email || "",
-              passport: data.user_data.passport || "",
-              mobile: data.user_data.mobile || "",
-            });
-          }
-        }
-      } catch {
-        // Keep default guest profile for offline resilience
-      }
-    };
-
-    fetchPassenger();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // 3. Seat Matrix Configuration (Rows 1 to 25, 3-3 Configuration)
-  const rows = useMemo(() => {
-    return Array.from({ length: 25 }, (_, i) => i + 1);
-  }, []);
+  // 3. Seat Matrix Configuration (3-3 layout, rows sized to the aircraft's capacity)
   const leftColumns = ["A", "B", "C"];
   const rightColumns = ["D", "E", "F"];
+  const allColumns = [...leftColumns, ...rightColumns];
+  const rows = useMemo(() => {
+    return Array.from({ length: Math.ceil(flight.capacity / 6) }, (_, i) => i + 1);
+  }, [flight.capacity]);
+  // Seat N exists when its position in the cabin is within the aircraft capacity
+  const seatExists = (row: number, col: string) => (row - 1) * 6 + allColumns.indexOf(col) + 1 <= flight.capacity;
 
   // 4. Handle Seat Click / Toggle
   const handleSeatClick = (seatCoord: string) => {
@@ -625,56 +530,70 @@ export default function SeatBookingCheckoutPage() {
         payment: paymentInfo,
       };
 
-      let response: Response | null = null;
-      try {
-        response = await fetch(`${API_BASE_URL}/api/create-booking`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify(bookingPayload),
-        });
+      const response = await apiFetch("/api/create-booking", {
+        method: "POST",
+        body: JSON.stringify(bookingPayload),
+      });
 
-        if (response.status === 404) {
-          response = await fetch(`${API_BASE_URL}/api/book`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify(bookingPayload),
-          });
+      // Passport / mobile missing (e.g. a new Google account)
+      if (response.status === 409) {
+        const peek = await response.clone().json().catch(() => ({}));
+        if (peek.code === "profile_incomplete") {
+          const here = encodeURIComponent(window.location.pathname + window.location.search);
+          window.location.assign(`/complete-profile?redirect=${here}`);
+          return;
         }
-      } catch {
-        // Backend offline during local session, will proceed to simulation
       }
 
       // Handle 409 Conflict: seat occupied
-      if (response && response.status === 409) {
+      if (response.status === 409) {
         const errorData = await response.json().catch(() => ({}));
-        const conflictedSeats = selectedSeats.filter((s) =>
-          errorData.error?.includes(s)
-        );
-        const contestedSeat = conflictedSeats[0] || selectedSeats[0];
+        const takenSeats: string[] = Array.isArray(errorData.taken_seats) ? errorData.taken_seats : [];
 
-        setFlight((prev) => ({
-          ...prev,
-          occupied_seats: [...prev.occupied_seats, contestedSeat],
-        }));
-        setSelectedSeats((prev) => prev.filter((s) => s !== contestedSeat));
+        if (takenSeats.length > 0) {
+          setFlight((prev) => ({
+            ...prev,
+            occupied_seats: [...new Set([...prev.occupied_seats, ...takenSeats])],
+          }));
+          setSelectedSeats((prev) => prev.filter((s) => !takenSeats.includes(s)));
+        } else {
+          // Race lost at the database index, or capacity reached: reload real occupancy
+          const fresh = await apiFetch(`/api/flights/${flight.flight_id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          if (fresh?.occupied_seats) {
+            setFlight((prev) => ({ ...prev, occupied_seats: fresh.occupied_seats }));
+            setSelectedSeats((prev) => prev.filter((s) => !fresh.occupied_seats.includes(s)));
+          }
+        }
 
         setIsProcessingPayment(false);
         setPaymentError(
-          `Payment voided: Seat ${contestedSeat} was booked by another traveler. Your card was not charged.`
+          takenSeats.length > 0
+            ? `Payment voided: Seat ${takenSeats.join(", ")} was booked by another traveler. Your card was not charged.`
+            : `${errorData.error || "Those seats are no longer available."} Your card was not charged.`
         );
         return;
       }
 
-      // Handle 401 Unauthorized
-      if (response && response.status === 401) {
+      // Handle 401 Unauthorized (session could not be refreshed)
+      if (response.status === 401) {
         setIsProcessingPayment(false);
-        setPaymentError("Session expired. Please sign in to authenticate your booking.");
+        setPaymentError("Your session has expired. Please sign in again to complete your booking. Your card was not charged.");
         return;
       }
 
-      const confirmationRef = `SKY-${Math.floor(100000 + Math.random() * 900000)}`;
+      // Any other failure: never show a confirmation for a booking that wasn't saved
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        setIsProcessingPayment(false);
+        setPaymentError(
+          `${errorData.error || "The booking could not be completed."} Your card was not charged.`
+        );
+        return;
+      }
+
+      const result = await response.json().catch(() => ({}));
+      const bookingIds: number[] = result?.data?.booking_ids ?? [];
+      const confirmationRef = bookingIds.length ? bookingIds.map((id) => `#${id}`).join(", ") : "Confirmed";
       setBookingConfirmation({
         reference: confirmationRef,
         seats: selectedSeats,
@@ -690,22 +609,8 @@ export default function SeatBookingCheckoutPage() {
 
       setIsPaymentModalOpen(false);
     } catch {
-      // Graceful offline fallback simulation
-      const simulatedRef = `SKY-${Math.floor(100000 + Math.random() * 900000)}`;
-      setBookingConfirmation({
-        reference: simulatedRef,
-        seats: selectedSeats,
-        totalPaid: totalBookingAmount,
-        flight,
-        passenger,
-        seatBaggageBreakdown,
-        totalBaggageFee: totalExcessBaggageFee,
-        seatClassBreakdown,
-        totalClassUpgradeFee,
-        paymentInfo,
-      });
-
-      setIsPaymentModalOpen(false);
+      // Network failure: the booking was not saved, so don't show a confirmation
+      setPaymentError("We couldn't reach the booking server. Check your connection and try again. Your card was not charged.");
     } finally {
       setIsSubmitting(false);
       setIsProcessingPayment(false);
@@ -768,13 +673,7 @@ export default function SeatBookingCheckoutPage() {
 
           {/* Right Action Cluster */}
           <div className="flex items-center gap-3">
-            {/* Passenger Profile Pill */}
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 text-xs text-slate-700 dark:text-slate-300 font-medium">
-              <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>
-                {passenger.first_name} {passenger.last_name}
-              </span>
-            </div>
+            <AuthMenu />
 
             {/* Theme Toggle Button */}
             <button
@@ -1012,7 +911,7 @@ export default function SeatBookingCheckoutPage() {
                   </span>
                 </div>
                 <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                  Rows 8–25 • 108 Seats
+                  Rows 8–{rows.length} • {Math.max(0, flight.capacity - 42)} Seats
                 </div>
                 <div className="text-[10px] text-slate-600 dark:text-slate-400 leading-tight">
                   31" Pitch • Free Meals & 20kg Bag
@@ -1115,7 +1014,7 @@ export default function SeatBookingCheckoutPage() {
                           <div className="text-center bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 rounded-xl p-2">
                             <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                               <Plane className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                              <span>Main Cabin Economy • Rows 8–25</span>
+                              <span>Main Cabin Economy • Rows 8–{rows.length}</span>
                               <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
                                 Equal to Base Fare ($0)
                               </span>
@@ -1139,6 +1038,9 @@ export default function SeatBookingCheckoutPage() {
                         <div className="flex items-center gap-1.5 sm:gap-2">
                           {leftColumns.map((col) => {
                             const coord = `${row}${col}`;
+                            if (!seatExists(row, col)) {
+                              return <div key={coord} className="w-9 h-10 sm:w-11 sm:h-11" aria-hidden />;
+                            }
                             const isOccupied = flight.occupied_seats.includes(coord);
                             const isSelected = selectedSeats.includes(coord);
                             const cabin = getSeatCabinClass(coord);
@@ -1206,6 +1108,9 @@ export default function SeatBookingCheckoutPage() {
                         <div className="flex items-center gap-1.5 sm:gap-2">
                           {rightColumns.map((col) => {
                             const coord = `${row}${col}`;
+                            if (!seatExists(row, col)) {
+                              return <div key={coord} className="w-9 h-10 sm:w-11 sm:h-11" aria-hidden />;
+                            }
                             const isOccupied = flight.occupied_seats.includes(coord);
                             const isSelected = selectedSeats.includes(coord);
                             const cabin = getSeatCabinClass(coord);
@@ -1758,10 +1663,10 @@ export default function SeatBookingCheckoutPage() {
                 <div className="pt-3 mt-2 border-t border-slate-200 dark:border-slate-700 flex items-baseline justify-between">
                   <div>
                     <span className="text-sm font-bold text-slate-900 dark:text-white">
-                      Total Amount
+                      Estimated Total
                     </span>
                     <p className="text-[10px] text-slate-400">
-                      Includes cabin upgrades, taxes, fees & baggage
+                      Estimate incl. cabin upgrades, taxes, fees & baggage. Your booking records the base fare per seat.
                     </p>
                   </div>
                   <div className="text-right">

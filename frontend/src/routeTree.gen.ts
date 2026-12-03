@@ -10,9 +10,14 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as BookingRouteImport } from './routes/booking'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CompleteProfileRouteImport } from './routes/complete-profile'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as FlightsRouteImport } from './routes/flights'
-import { Route as BoardingPassFlight_idRouteImport } from './routes/boarding-pass.$flight_id'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as SignupRouteImport } from './routes/signup'
 import { Route as BookFlight_idRouteImport } from './routes/book.$flight_id'
 import { Route as TicketFlight_idRouteImport } from './routes/ticket.$flight_id'
 
@@ -21,9 +26,19 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BookingRoute = BookingRouteImport.update({
-  id: '/booking',
-  path: '/booking',
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompleteProfileRoute = CompleteProfileRouteImport.update({
+  id: '/complete-profile',
+  path: '/complete-profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FlightsRoute = FlightsRouteImport.update({
@@ -31,9 +46,24 @@ const FlightsRoute = FlightsRouteImport.update({
   path: '/flights',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BoardingPassFlight_idRoute = BoardingPassFlight_idRouteImport.update({
-  id: '/boarding-pass/$flight_id',
-  path: '/boarding-pass/$flight_id',
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BookFlight_idRoute = BookFlight_idRouteImport.update({
@@ -49,26 +79,41 @@ const TicketFlight_idRoute = TicketFlight_idRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/booking': typeof BookingRoute
+  '/admin': typeof AdminRoute
+  '/complete-profile': typeof CompleteProfileRoute
+  '/dashboard': typeof DashboardRoute
   '/flights': typeof FlightsRoute
-  '/boarding-pass/$flight_id': typeof BoardingPassFlight_idRoute
+  '/forgot-password': typeof ForgotPasswordRoute
+  '/login': typeof LoginRoute
+  '/profile': typeof ProfileRoute
+  '/signup': typeof SignupRoute
   '/book/$flight_id': typeof BookFlight_idRoute
   '/ticket/$flight_id': typeof TicketFlight_idRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/booking': typeof BookingRoute
+  '/admin': typeof AdminRoute
+  '/complete-profile': typeof CompleteProfileRoute
+  '/dashboard': typeof DashboardRoute
   '/flights': typeof FlightsRoute
-  '/boarding-pass/$flight_id': typeof BoardingPassFlight_idRoute
+  '/forgot-password': typeof ForgotPasswordRoute
+  '/login': typeof LoginRoute
+  '/profile': typeof ProfileRoute
+  '/signup': typeof SignupRoute
   '/book/$flight_id': typeof BookFlight_idRoute
   '/ticket/$flight_id': typeof TicketFlight_idRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/booking': typeof BookingRoute
+  '/admin': typeof AdminRoute
+  '/complete-profile': typeof CompleteProfileRoute
+  '/dashboard': typeof DashboardRoute
   '/flights': typeof FlightsRoute
-  '/boarding-pass/$flight_id': typeof BoardingPassFlight_idRoute
+  '/forgot-password': typeof ForgotPasswordRoute
+  '/login': typeof LoginRoute
+  '/profile': typeof ProfileRoute
+  '/signup': typeof SignupRoute
   '/book/$flight_id': typeof BookFlight_idRoute
   '/ticket/$flight_id': typeof TicketFlight_idRoute
 }
@@ -76,34 +121,54 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/booking'
+    | '/admin'
+    | '/complete-profile'
+    | '/dashboard'
     | '/flights'
-    | '/boarding-pass/$flight_id'
+    | '/forgot-password'
+    | '/login'
+    | '/profile'
+    | '/signup'
     | '/book/$flight_id'
     | '/ticket/$flight_id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/booking'
+    | '/admin'
+    | '/complete-profile'
+    | '/dashboard'
     | '/flights'
-    | '/boarding-pass/$flight_id'
+    | '/forgot-password'
+    | '/login'
+    | '/profile'
+    | '/signup'
     | '/book/$flight_id'
     | '/ticket/$flight_id'
   id:
     | '__root__'
     | '/'
-    | '/booking'
+    | '/admin'
+    | '/complete-profile'
+    | '/dashboard'
     | '/flights'
-    | '/boarding-pass/$flight_id'
+    | '/forgot-password'
+    | '/login'
+    | '/profile'
+    | '/signup'
     | '/book/$flight_id'
     | '/ticket/$flight_id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  BookingRoute: typeof BookingRoute
+  AdminRoute: typeof AdminRoute
+  CompleteProfileRoute: typeof CompleteProfileRoute
+  DashboardRoute: typeof DashboardRoute
   FlightsRoute: typeof FlightsRoute
-  BoardingPassFlight_idRoute: typeof BoardingPassFlight_idRoute
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
+  LoginRoute: typeof LoginRoute
+  ProfileRoute: typeof ProfileRoute
+  SignupRoute: typeof SignupRoute
   BookFlight_idRoute: typeof BookFlight_idRoute
   TicketFlight_idRoute: typeof TicketFlight_idRoute
 }
@@ -117,11 +182,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/booking': {
-      id: '/booking'
-      path: '/booking'
-      fullPath: '/booking'
-      preLoaderRoute: typeof BookingRouteImport
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/complete-profile': {
+      id: '/complete-profile'
+      path: '/complete-profile'
+      fullPath: '/complete-profile'
+      preLoaderRoute: typeof CompleteProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/flights': {
@@ -131,11 +210,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlightsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/boarding-pass/$flight_id': {
-      id: '/boarding-pass/$flight_id'
-      path: '/boarding-pass/$flight_id'
-      fullPath: '/boarding-pass/$flight_id'
-      preLoaderRoute: typeof BoardingPassFlight_idRouteImport
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/book/$flight_id': {
@@ -157,9 +257,14 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  BookingRoute: BookingRoute,
+  AdminRoute: AdminRoute,
+  CompleteProfileRoute: CompleteProfileRoute,
+  DashboardRoute: DashboardRoute,
   FlightsRoute: FlightsRoute,
-  BoardingPassFlight_idRoute: BoardingPassFlight_idRoute,
+  ForgotPasswordRoute: ForgotPasswordRoute,
+  LoginRoute: LoginRoute,
+  ProfileRoute: ProfileRoute,
+  SignupRoute: SignupRoute,
   BookFlight_idRoute: BookFlight_idRoute,
   TicketFlight_idRoute: TicketFlight_idRoute,
 }

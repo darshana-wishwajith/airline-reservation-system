@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../lib/api";
+import AuthMenu from "@/components/auth/AuthMenu";
 import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Plane,
@@ -74,130 +75,6 @@ const AVAILABLE_AIRPORTS: AirportItem[] = [
   { code: "FRA", city: "Frankfurt", name: "Frankfurt Airport" },
   { code: "LAX", city: "Los Angeles", name: "Los Angeles International Airport" },
   { code: "YYZ", city: "Toronto", name: "Pearson International Airport" },
-];
-
-// Rich, realistic fallback mock dataset strictly matching FlightSchedule
-const MOCK_FLIGHTS: FlightSchedule[] = [
-  {
-    flight_id: 101,
-    flight_number: "ST-102",
-    origin_code: "CMB",
-    origin_city: "Colombo",
-    origin_airport: "Bandaranaike Intl Airport",
-    destination_code: "JFK",
-    destination_city: "New York",
-    destination_airport: "John F. Kennedy Intl Airport",
-    departure_time: "2026-10-24T14:30:00Z",
-    arrival_time: "2026-10-25T07:15:00Z",
-    base_fare: 850,
-    aircraft_model: "Boeing 777-300ER",
-    remaining_seats: 18,
-  },
-  {
-    flight_id: 102,
-    flight_number: "ST-204",
-    origin_code: "CMB",
-    origin_city: "Colombo",
-    origin_airport: "Bandaranaike Intl Airport",
-    destination_code: "LHR",
-    destination_city: "London",
-    destination_airport: "Heathrow Airport",
-    departure_time: "2026-10-25T08:15:00Z",
-    arrival_time: "2026-10-25T15:40:00Z",
-    base_fare: 720,
-    aircraft_model: "Airbus A350-900",
-    remaining_seats: 4, // Critical capacity warning (<= 5)
-  },
-  {
-    flight_id: 103,
-    flight_number: "ST-309",
-    origin_code: "DXB",
-    origin_city: "Dubai",
-    origin_airport: "Dubai Intl Airport",
-    destination_code: "SIN",
-    destination_city: "Singapore",
-    destination_airport: "Changi Airport",
-    departure_time: "2026-10-25T21:45:00Z",
-    arrival_time: "2026-10-26T09:20:00Z",
-    base_fare: 540,
-    aircraft_model: "Boeing 787-9 Dreamliner",
-    remaining_seats: 26,
-  },
-  {
-    flight_id: 104,
-    flight_number: "ST-415",
-    origin_code: "HND",
-    origin_city: "Tokyo",
-    origin_airport: "Haneda Airport",
-    destination_code: "LAX",
-    destination_city: "Los Angeles",
-    destination_airport: "Los Angeles Intl Airport",
-    departure_time: "2026-10-26T17:00:00Z",
-    arrival_time: "2026-10-26T10:50:00Z",
-    base_fare: 960,
-    aircraft_model: "Airbus A380-800",
-    remaining_seats: 9,
-  },
-  {
-    flight_id: 105,
-    flight_number: "ST-528",
-    origin_code: "LHR",
-    origin_city: "London",
-    origin_airport: "Heathrow Airport",
-    destination_code: "JFK",
-    destination_city: "New York",
-    destination_airport: "John F. Kennedy Intl Airport",
-    departure_time: "2026-10-27T11:20:00Z",
-    arrival_time: "2026-10-27T14:45:00Z",
-    base_fare: 610,
-    aircraft_model: "Boeing 777-300ER",
-    remaining_seats: 3, // Critical capacity warning
-  },
-  {
-    flight_id: 106,
-    flight_number: "ST-108",
-    origin_code: "SIN",
-    origin_city: "Singapore",
-    origin_airport: "Changi Airport",
-    destination_code: "CMB",
-    destination_city: "Colombo",
-    destination_airport: "Bandaranaike Intl Airport",
-    departure_time: "2026-10-28T19:10:00Z",
-    arrival_time: "2026-10-28T20:45:00Z",
-    base_fare: 390,
-    aircraft_model: "Airbus A320neo",
-    remaining_seats: 32,
-  },
-  {
-    flight_id: 107,
-    flight_number: "ST-612",
-    origin_code: "FRA",
-    origin_city: "Frankfurt",
-    origin_airport: "Frankfurt Airport",
-    destination_code: "CMB",
-    destination_city: "Colombo",
-    destination_airport: "Bandaranaike Intl Airport",
-    departure_time: "2026-10-29T13:00:00Z",
-    arrival_time: "2026-10-30T03:30:00Z",
-    base_fare: 680,
-    aircraft_model: "Airbus A330-300",
-    remaining_seats: 14,
-  },
-  {
-    flight_id: 108,
-    flight_number: "ST-701",
-    origin_code: "SYD",
-    origin_city: "Sydney",
-    origin_airport: "Kingsford Smith Airport",
-    destination_code: "SIN",
-    destination_city: "Singapore",
-    destination_airport: "Changi Airport",
-    departure_time: "2026-10-30T10:15:00Z",
-    arrival_time: "2026-10-30T16:30:00Z",
-    base_fare: 790,
-    aircraft_model: "Boeing 787-9 Dreamliner",
-    remaining_seats: 0, // Sold Out state
-  },
 ];
 
 // Formatting helper: format 24h time in UTC
@@ -613,7 +490,7 @@ export default function FlightDiscoveryPage() {
   // Search Filter State (lazily initialized from URL query parameters)
   const [origin, setOrigin] = useState(() => getInitialAirport("origin"));
   const [destination, setDestination] = useState(() => getInitialAirport("destination"));
-  const [departureDate, setDepartureDate] = useState(() => getInitialParam("date") || "2026-10-24");
+  const [departureDate, setDepartureDate] = useState(() => getInitialParam("date") || new Date().toISOString().slice(0, 10));
   const [isSwapping, setIsSwapping] = useState(false);
 
   // Sorting State
@@ -623,7 +500,9 @@ export default function FlightDiscoveryPage() {
   const [viewMode, setViewMode] = useState<"grid" | "list">("list");
 
   // Flight Data State
-  const [flights, setFlights] = useState<FlightSchedule[]>(MOCK_FLIGHTS);
+  const [flights, setFlights] = useState<FlightSchedule[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
 
   // Baggage Policy Modal State
@@ -633,7 +512,28 @@ export default function FlightDiscoveryPage() {
   const freeAllowance = 20;
   const excessRatePerKg = 15;
   const excessWeight = Math.max(0, baggageWeight - freeAllowance);
-  const baggageSurcharge = excessWeight * excessRatePerKg;
+  const localSurcharge = excessWeight * excessRatePerKg;
+
+  // The authoritative fee comes from the MySQL function CalculateBaggageFee()
+  const [dbBaggageFee, setDbBaggageFee] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isBaggageModalOpen) return;
+    setDbBaggageFee(null);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/baggage-fee`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ weight_kg: baggageWeight }),
+        });
+        if (res.ok) setDbBaggageFee((await res.json()).fee);
+      } catch {
+        // keep the local estimate
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [baggageWeight, isBaggageModalOpen]);
+  const baggageSurcharge = dbBaggageFee ?? localSurcharge;
 
   // Parse IATA code helper
   const parseCode = (val: string) => {
@@ -642,47 +542,30 @@ export default function FlightDiscoveryPage() {
     return match ? match[1] : val.trim().toUpperCase().slice(0, 3);
   };
 
-  // Local filter helper for mock flights (declared prior to loadFlights execution)
-  const filterLocalMockFlights = (originCode: string, destCode: string) => {
-    let filtered = [...MOCK_FLIGHTS];
-    if (originCode) {
-      filtered = filtered.filter((f) => f.origin_code.toUpperCase() === originCode);
-    }
-    if (destCode) {
-      filtered = filtered.filter((f) => f.destination_code.toUpperCase() === destCode);
-    }
-    setFlights(filtered);
-  };
-
-  // Fetch live flight data from Flask API or fallback gracefully to mock dataset
+  // Fetch upcoming flights from the Flask API (vw_PublicFlightSchedule)
   useEffect(() => {
     let isMounted = true;
     const loadFlights = async () => {
+      setIsLoading(true);
+      setLoadError(null);
       try {
-        setIsLoading(true);
+        const params = new URLSearchParams();
         const originCode = parseCode(origin);
         const destCode = parseCode(destination);
-
-        let url = `${API_BASE_URL}/api/flights`;
-        if (originCode && destCode) {
-          url = `${API_BASE_URL}/api/search?origin=${encodeURIComponent(originCode)}&destination=${encodeURIComponent(destCode)}`;
-        }
+        if (originCode) params.set("origin", originCode);
+        if (destCode) params.set("destination", destCode);
+        const url = params.toString()
+          ? `${API_BASE_URL}/api/search?${params.toString()}`
+          : `${API_BASE_URL}/api/flights`;
 
         const response = await fetch(url);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
-        if (isMounted && Array.isArray(data) && data.length > 0) {
-          setFlights(data);
-        } else {
-          // If backend returns empty, filter mock data locally
-          filterLocalMockFlights(originCode, destCode);
-        }
+        if (isMounted) setFlights(Array.isArray(data) ? data : []);
       } catch {
-        // Backend offline or unreachable: filter locally from verified mock inventory
         if (isMounted) {
-          const originCode = parseCode(origin);
-          const destCode = parseCode(destination);
-          filterLocalMockFlights(originCode, destCode);
+          setFlights([]);
+          setLoadError("We couldn't reach the flight schedule server. Check your connection and try again.");
         }
       } finally {
         if (isMounted) setIsLoading(false);
@@ -693,7 +576,8 @@ export default function FlightDiscoveryPage() {
     return () => {
       isMounted = false;
     };
-  }, [origin, destination]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [origin, destination, reloadKey]);
 
   // Theme toggle helper
   const isDark =
@@ -718,17 +602,15 @@ export default function FlightDiscoveryPage() {
   // Handle Search Submission
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const originCode = parseCode(origin);
-    const destCode = parseCode(destination);
-    filterLocalMockFlights(originCode, destCode);
+    setReloadKey((k) => k + 1);
   };
 
   // Clear all filters
   const handleClearFilters = () => {
     setOrigin("");
     setDestination("");
-    setDepartureDate("2026-10-24");
-    setFlights(MOCK_FLIGHTS);
+    setDepartureDate(new Date().toISOString().slice(0, 10));
+    setReloadKey((k) => k + 1);
   };
 
   // Sorted Flights
@@ -817,12 +699,7 @@ export default function FlightDiscoveryPage() {
               )}
             </button>
 
-            <a
-              href="/login"
-              className="hidden sm:inline-flex text-sm font-medium px-3.5 py-2 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors"
-            >
-              Sign In
-            </a>
+            <AuthMenu />
 
             <a
               href="#search-hud"
@@ -1075,6 +952,18 @@ export default function FlightDiscoveryPage() {
               ))}
             </div>
           )
+        ) : loadError ? (
+          <div className="rounded-2xl p-10 sm:p-14 text-center bg-white/90 dark:bg-slate-900/90 border border-red-200/80 dark:border-red-900/60 shadow-sm backdrop-blur-xl">
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Schedule Unavailable</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto mb-6 leading-relaxed">{loadError}</p>
+            <button
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-semibold text-xs px-5 py-2.5 rounded-xl shadow-sm shadow-blue-500/25 transition-all cursor-pointer"
+            >
+              <Search className="w-4 h-4" />
+              <span>Try Again</span>
+            </button>
+          </div>
         ) : sortedFlights.length === 0 ? (
           <div className="rounded-2xl p-10 sm:p-14 text-center bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 shadow-sm backdrop-blur-xl">
             <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-4">
@@ -1535,7 +1424,10 @@ export default function FlightDiscoveryPage() {
 
                 <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-baseline">
                   <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Estimated Baggage Surcharge:
+                    {dbBaggageFee !== null ? "Baggage Surcharge:" : "Estimated Baggage Surcharge:"}
+                    <span className="block text-[10px] font-mono font-normal text-slate-500 dark:text-slate-400">
+                      {dbBaggageFee !== null ? "via MySQL CalculateBaggageFee()" : "calculating…"}
+                    </span>
                   </span>
                   <span className="font-mono text-2xl font-black text-blue-600 dark:text-blue-400">
                     ${baggageSurcharge.toFixed(2)}

@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "../lib/api";
+import { apiFetch } from "@/lib/auth";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   PlaneTakeoff,
@@ -57,38 +57,6 @@ export interface BoardingPassPayload {
   cabin_class?: string;
   booking_date?: string;
 }
-
-/* =========================================================================
-   STANDALONE REALISTIC MOCK DATA (OFFLINE & DEMO RESILIENCE)
-========================================================================= */
-const MOCK_BOARDING_PASS: BoardingPassPayload = {
-  flight_id: 102,
-  flight_number: "ST-204",
-  first_name: "Darshana",
-  last_name: "Wishwajith",
-  passport: "N8923411",
-  email: "darshana@skytrust.com",
-  origin_code: "CMB",
-  origin_airport: "Bandaranaike Intl Airport",
-  origin_city: "Colombo",
-  destination_code: "JFK",
-  destination_airport: "John F. Kennedy Intl Airport",
-  destination_city: "New York",
-  departure_time: "2026-10-25T08:15:00Z",
-  arrival_time: "2026-10-25T15:40:00Z",
-  base_fare: 720.0,
-  aircraft_model: "Boeing 777-300ER",
-  seats: [
-    { booking_reference: 10492, seat_no: "12A" },
-    { booking_reference: 10493, seat_no: "12B" },
-  ],
-  status: "CONFIRMED",
-  terminal: "Terminal 3",
-  gate: "Gate B12",
-  boarding_group: "Group 2",
-  cabin_class: "Economy Standard",
-  booking_date: "2026-09-20T18:30:00Z",
-};
 
 /* =========================================================================
    FORMATTING HELPERS
@@ -260,7 +228,7 @@ const BoardingQrCode: React.FC<{ code: string }> = ({ code }) => {
 /* =========================================================================
    MAIN COMPONENT: BoardingPassReceiptPage
 ========================================================================= */
-export default function BoardingPassReceiptPage() {
+function BoardingPassView({ initialData }: { initialData: BoardingPassPayload }) {
   const { theme, setTheme } = useTheme();
   const isDark =
     theme === "dark" ||
@@ -272,59 +240,15 @@ export default function BoardingPassReceiptPage() {
     setTheme(isDark ? "light" : "dark");
   };
 
-  // Safe flight ID parameter resolution
-  const flightId = useMemo(() => {
-    if (typeof window === "undefined") return 102;
-    // Check path like /ticket/:flight_id or /boarding-pass/:flight_id
-    const pathMatch = window.location.pathname.match(/\/(?:ticket|boarding-pass)\/(\d+)/);
-    if (pathMatch && pathMatch[1]) return parseInt(pathMatch[1], 10);
-
-    // Check search params like ?flight_id=102
-    const searchParam = new URLSearchParams(window.location.search).get("flight_id");
-    if (searchParam) return parseInt(searchParam, 10);
-
-    return 102;
-  }, []);
 
   // Boarding Pass Data State
-  const [data, setData] = useState<BoardingPassPayload>(MOCK_BOARDING_PASS);
+  const [data] = useState<BoardingPassPayload>(initialData);
   const [isMaskedPassport, setIsMaskedPassport] = useState(true);
   const [isCopied, setIsCopied] = useState(false);
 
-  // Fetch ticket data from Flask backend with offline fallback
-  useEffect(() => {
-    let isMounted = true;
-    const fetchTicket = async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/view-ticket/${flightId}`, {
-          credentials: "include",
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (isMounted && json?.data) {
-            setData((prev) => ({
-              ...prev,
-              ...json.data,
-              flight_id: json.data.flight_id || flightId,
-              flight_number: json.data.flight_number || `ST-${json.data.flight_id || flightId}`,
-              seats: json.data.seats?.length ? json.data.seats : prev.seats,
-            }));
-          }
-        }
-      } catch {
-        // Retain verified mock payload for seamless offline presentation
-      }
-    };
-
-    fetchTicket();
-    return () => {
-      isMounted = false;
-    };
-  }, [flightId]);
-
   // Dynamic Accounting Computations
   const seatCount = Math.max(1, data.seats?.length || 1);
-  const baseFarePerSeat = data.base_fare || 720.0;
+  const baseFarePerSeat = Number(data.base_fare) || 0;
   const subtotalBaseFare = baseFarePerSeat * seatCount;
   const aviationSecurityFee = 35.0 * seatCount;
   const totalAmountPaid = subtotalBaseFare + aviationSecurityFee;
@@ -687,7 +611,7 @@ export default function BoardingPassReceiptPage() {
                     Boarding Group
                   </span>
                   <div className="text-sm font-bold text-slate-900 dark:text-white">
-                    {data.boarding_group || "Group 2"}
+                    {data.boarding_group || "Group TBA"}
                   </div>
                   <div className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
                     {data.cabin_class || "Economy Standard"}
@@ -701,10 +625,10 @@ export default function BoardingPassReceiptPage() {
                     <span>Gate Access</span>
                   </div>
                   <div className="text-sm font-bold text-slate-900 dark:text-white">
-                    {data.gate || "Gate B12"}
+                    {data.gate || "Gate TBA"}
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                    {data.terminal || "Terminal 3"}
+                    {data.terminal || "Terminal TBA"}
                   </div>
                 </div>
               </div>
@@ -841,7 +765,7 @@ export default function BoardingPassReceiptPage() {
 
                 {/* Gate Notice Notice */}
                 <div className="w-full p-2.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 text-[11px] text-slate-600 dark:text-slate-400">
-                  <span>Please present this pass at <strong>{data.gate || "Gate B12"}</strong> at least 45 minutes before departure.</span>
+                  <span>Please present this pass at <strong>{data.gate || "Gate TBA"}</strong> at least 45 minutes before departure.</span>
                 </div>
               </div>
             </div>
@@ -910,6 +834,74 @@ export default function BoardingPassReceiptPage() {
           </div>
         </div>
       </footer>
+    </div>
+  );
+}
+
+/* =========================================================================
+   LOADER: only ever show a pass for a real, confirmed booking
+========================================================================= */
+function flightIdFromUrl(): number | null {
+  if (typeof window === "undefined") return null;
+  const pathMatch = window.location.pathname.match(/\/ticket\/(\d+)/);
+  const raw = pathMatch?.[1] ?? new URLSearchParams(window.location.search).get("flight_id");
+  const id = raw ? parseInt(raw, 10) : NaN;
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export default function BoardingPassReceiptPage() {
+  const flightId = useMemo(() => flightIdFromUrl(), []);
+  const [data, setData] = useState<BoardingPassPayload | null>(null);
+  const [error, setError] = useState<string | null>(flightId ? null : "No flight was selected.");
+
+  useEffect(() => {
+    if (!flightId) return;
+    let isMounted = true;
+    (async () => {
+      try {
+        const res = await apiFetch(`/api/view-ticket/${flightId}`);
+        const json = await res.json().catch(() => ({}));
+        if (!isMounted) return;
+        if (res.status === 401) {
+          window.location.assign(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
+        } else if (res.status === 404) {
+          setError("You have no confirmed seats on this flight. Cancelled bookings don't have a boarding pass.");
+        } else if (!res.ok || !json?.data) {
+          setError(json.error || "We couldn't load your boarding pass. Please try again.");
+        } else {
+          setData({
+            ...json.data,
+            flight_number: json.data.flight_number || `ST-${json.data.flight_id}`,
+            base_fare: Number(json.data.base_fare),
+          });
+        }
+      } catch {
+        if (isMounted) setError("We couldn't reach the server. Check your connection and try again.");
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, [flightId]);
+
+  if (data) return <BoardingPassView initialData={data} />;
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0F19] px-4">
+      {error ? (
+        <div className="max-w-md w-full rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/70 backdrop-blur-xl p-8 text-center shadow-xl">
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">Boarding pass unavailable</h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{error}</p>
+          <a
+            href="/dashboard"
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            Go to My Trips
+          </a>
+        </div>
+      ) : (
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" aria-label="Loading" />
+      )}
     </div>
   );
 }

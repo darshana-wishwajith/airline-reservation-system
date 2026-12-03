@@ -14,6 +14,13 @@ services:
       - DB_USER=root
       - DB_PASSWORD=Darshana@123
       - DB_NAME=ars_db
+      # Local dev: allows the dev-only JWT secret and prints email codes to the
+      # backend log when SMTP isn't configured (never set this on Azure)
+      - APP_ENV=development
+      # Optional, read from a git-ignored .env file next to this compose file
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - SMTP_EMAIL=${SMTP_EMAIL:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
     depends_on:
       - db
 
@@ -27,8 +34,10 @@ services:
     ports:
       - "5173:5173"
     environment:
-      # The browser runs on your machine, so it reaches Flask via localhost:5000
-      - VITE_API_URL=http://localhost:5000
+      # Vite proxies /api to the backend container, so the browser only talks
+      # to localhost:5173 (same as production, where Vercel proxies /api)
+      - API_PROXY_TARGET=http://backend:5000
+      - VITE_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       # Windows bind mounts don't send file-change events; poll for hot reload
       - VITE_USE_POLLING=true
     volumes:
@@ -52,6 +61,8 @@ services:
       - ./database/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
       - ./database/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql
       - ./database/03_logic.sql:/docker-entrypoint-initdb.d/03_logic.sql
+      - ./database/04_auth_migration.sql:/docker-entrypoint-initdb.d/04_auth_migration.sql
+      - ./database/05_integrity_admin.sql:/docker-entrypoint-initdb.d/05_integrity_admin.sql
 
 volumes:
   db_data:
