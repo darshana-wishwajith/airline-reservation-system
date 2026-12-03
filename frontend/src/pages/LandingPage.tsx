@@ -15,13 +15,14 @@ import {
   CheckCircle2,
   ArrowRight,
   X,
-  Globe,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
 import { useTheme } from "@/components/ui/theme-provider";
 import { Input } from "@/components/ui/input";
+import { BrandLockup } from "@/components/brand/Logo";
+import SiteFooter from "@/components/SiteFooter";
 
 export interface FlightSummary {
   flight_id: number;
@@ -564,50 +565,7 @@ export default function LandingPage() {
       <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-white/80 dark:bg-[#0B0F19]/80 border-b border-slate-200/80 dark:border-slate-800/80 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           {/* Brand Identity */}
-          <a
-            href="/"
-            className="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg"
-          >
-            <div className="w-10 h-10 rounded-xl bg-blue-600/10 dark:bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:bg-blue-600 group-hover:text-white transition-all duration-300 shadow-sm shadow-blue-500/10">
-              <Plane className="w-5 h-5 -rotate-45 transition-transform duration-300 group-hover:scale-110" />
-            </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-lg tracking-tight flex items-center gap-1.5 text-slate-900 dark:text-white">
-                SkyTrust
-                <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 tracking-wider">
-                  AIRLINES
-                </span>
-              </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                Airline Reservation System
-              </span>
-            </div>
-          </a>
-
-          {/* Center Navigation Links: Search Flights, Popular Routes, Baggage Policy with consistent icons */}
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600 dark:text-slate-300">
-            <a
-              href="#search-widget"
-              className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5"
-            >
-              <Search className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span>Search Flights</span>
-            </a>
-            <a
-              href="#popular-routes"
-              className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5"
-            >
-              <Globe className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span>Popular Routes</span>
-            </a>
-            <button
-              onClick={() => setIsBaggageModalOpen(true)}
-              className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 cursor-pointer"
-            >
-              <Luggage className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span>Baggage Policy</span>
-            </button>
-          </nav>
+          <BrandLockup />
 
           {/* Right Action Cluster */}
           <div className="flex items-center gap-3">
@@ -1243,59 +1201,7 @@ export default function LandingPage() {
       {/* =========================================================================
           SECTION 6: MINIMALIST FOOTER
       ========================================================================= */}
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-xs py-10 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
-          {/* Brand & Copyright */}
-          <div className="flex items-center gap-3">
-            <div className="w-7 h-7 rounded-lg bg-blue-600/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-              <Plane className="w-4 h-4 -rotate-45" />
-            </div>
-            <span>© 2026 SkyTrust Airlines Inc. All rights reserved.</span>
-          </div>
-
-          {/* Nav Policy Links */}
-          <div className="flex items-center gap-6 font-medium">
-            <a
-              href="#search-widget"
-              className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5"
-            >
-              <Search className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Search Flights</span>
-            </a>
-            <a
-              href="#popular-routes"
-              className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5"
-            >
-              <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Popular Routes</span>
-            </a>
-            <button
-              onClick={() => setIsBaggageModalOpen(true)}
-              className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 cursor-pointer"
-            >
-              <Luggage className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Baggage Policy</span>
-            </button>
-            <a
-              href="/login"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors"
-            >
-              Passenger Portal
-            </a>
-          </div>
-
-          {/* System Status Indicator */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-mono">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span className="text-slate-700 dark:text-slate-300 font-medium">
-              All Systems Operational
-            </span>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter onBaggage={() => setIsBaggageModalOpen(true)} />
     </div>
   );
 }
