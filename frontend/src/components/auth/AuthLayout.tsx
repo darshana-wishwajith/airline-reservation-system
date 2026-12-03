@@ -1,6 +1,6 @@
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Lock, Moon, ShieldCheck, Sun } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Moon, Sun } from "lucide-react";
 import { BrandLockup } from "@/components/brand/Logo";
 import { useTheme } from "@/components/ui/theme-provider";
 import { GOOGLE_CLIENT_ID, postJson, type AuthUser } from "@/lib/auth";
@@ -57,11 +57,6 @@ export function AuthLayout({
             tagClassName={admin ? "text-amber-600 dark:text-amber-400" : undefined}
           />
           <div className="flex items-center gap-3">
-            {admin && (
-              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                <Lock className="h-3 w-3" /> Staff only
-              </span>
-            )}
             <button
               onClick={toggleTheme}
               aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
@@ -89,11 +84,6 @@ export function AuthLayout({
           </div>
 
           {footer && <div className="mt-5 text-center text-sm text-slate-600 dark:text-slate-400">{footer}</div>}
-
-          <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-slate-500">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-            {admin ? "Restricted area · sign-in attempts are rate-limited" : "Secured with encrypted sessions and verified email"}
-          </p>
         </div>
       </main>
     </div>

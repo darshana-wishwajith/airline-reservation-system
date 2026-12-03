@@ -14,6 +14,17 @@ import {
 import { AppShell, FullPageSpinner, GlassCard, PageHeader, formatDateTime, money, useRequireUser } from "@/components/AppShell";
 import { Notice, inputClass } from "@/components/auth/AuthLayout";
 import { apiFetch, postJson } from "@/lib/auth";
+import { FormSelect } from "@/components/ui/form-select";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
+
+function FormField({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={htmlFor} className="text-sm font-medium text-slate-700 dark:text-slate-300">{label}</label>
+      {children}
+    </div>
+  );
+}
 
 /* =========================================================================
    Types matching the /api/admin/* responses
@@ -84,11 +95,11 @@ interface Meta {
 type View = "overview" | "flights" | "bookings" | "ranking" | "audit";
 
 const VIEWS: Record<View, { title: string; eyebrow: string; description: string }> = {
-  overview: { title: "Overview", eyebrow: "Operations", description: "Live schedule, load and revenue at a glance." },
+  overview: { title: "Overview", eyebrow: "Operations", description: "Upcoming flights, bookings and revenue." },
   flights: { title: "Flight schedule", eyebrow: "Operations", description: "Create, reschedule and remove flights. Flights with bookings can't be deleted." },
   bookings: { title: "Reservations", eyebrow: "Operations", description: "Every seat booked on SkyTrust, with administrator cancellation." },
-  ranking: { title: "Route ranking", eyebrow: "Insights", description: "Routes ranked by confirmed seats, computed in MySQL." },
-  audit: { title: "Audit log", eyebrow: "Insights", description: "Booking status changes recorded by the database trigger." },
+  ranking: { title: "Route ranking", eyebrow: "Insights", description: "Routes ranked by the number of confirmed seats." },
+  audit: { title: "Audit log", eyebrow: "Insights", description: "Every change to a booking's status, newest first." },
 };
 
 function viewFromUrl(): View {
@@ -175,9 +186,9 @@ function OverviewView({ onOpen }: { onOpen: (v: View) => void }) {
       <Notice kind="error">{error}</Notice>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Kpi Icon={PlaneTakeoff} label="Upcoming flights" value={stats ? String(stats.upcoming.length) : "–"} />
-        <Kpi Icon={Gauge} label="Avg. load factor" value={stats ? `${stats.loadFactor}%` : "–"} hint="Booked ÷ capacity, upcoming flights" />
+        <Kpi Icon={Gauge} label="Avg. load factor" value={stats ? `${stats.loadFactor}%` : "–"} hint="Seats booked on upcoming flights" />
         <Kpi Icon={Ticket} label="Confirmed seats" value={stats ? String(stats.confirmed) : "–"} hint={stats ? `${stats.cancelled} cancelled` : undefined} />
-        <Kpi Icon={DollarSign} label="Booked revenue" value={stats ? money(stats.revenue) : "–"} hint="Base fares, confirmed seats" />
+        <Kpi Icon={DollarSign} label="Booked revenue" value={stats ? money(stats.revenue) : "–"} hint="Confirmed seats" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -470,6 +481,10 @@ function FlightDialog({
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
+    if (!form.origin_code || !form.destination_code || !form.departure_time || !form.arrival_time || !form.aircraft_id) {
+      setError("Please fill in every field.");
+      return;
+    }
     if (form.origin_code === form.destination_code) {
       setError("Origin and destination must be different airports.");
       return;
@@ -493,11 +508,14 @@ function FlightDialog({
     }
   }
 
-  const label = "text-sm font-medium text-slate-700 dark:text-slate-300";
+  const setValue = (key: keyof typeof form) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const airportOptions = meta.airports.map((a) => ({ value: a.code, label: `${a.city} (${a.code})`, hint: a.name }));
+  const aircraftOptions = meta.aircraft.map((a) => ({ value: String(a.id), label: a.model, hint: `${a.capacity} seats` }));
+  const todayUtc = new Date().toISOString().slice(0, 10);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 dark:bg-black/60 backdrop-blur-md" role="dialog" aria-modal="true">
-      <form onSubmit={submit} className="w-full max-w-lg rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl shadow-2xl p-6 space-y-4">
+      <form onSubmit={submit} className="w-full max-w-xl rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl shadow-2xl p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">{flight ? `Edit flight #ST-${flight.flight_id}` : "Add a new flight"}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600 cursor-pointer">
@@ -507,45 +525,41 @@ function FlightDialog({
 
         <Notice kind="error">{error}</Notice>
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="space-y-1.5">
-            <span className={label}>Origin</span>
-            <select className={inputClass} value={form.origin_code} onChange={set("origin_code")} required>
-              <option value="" disabled>Select…</option>
-              {meta.airports.map((a) => (
-                <option key={a.code} value={a.code}>{a.code} – {a.city}</option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1.5">
-            <span className={label}>Destination</span>
-            <select className={inputClass} value={form.destination_code} onChange={set("destination_code")} required>
-              <option value="" disabled>Select…</option>
-              {meta.airports.map((a) => (
-                <option key={a.code} value={a.code}>{a.code} – {a.city}</option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1.5">
-            <span className={label}>Departure (UTC)</span>
-            <input type="datetime-local" className={inputClass} value={form.departure_time} onChange={set("departure_time")} required />
-          </label>
-          <label className="space-y-1.5">
-            <span className={label}>Arrival (UTC)</span>
-            <input type="datetime-local" className={inputClass} value={form.arrival_time} onChange={set("arrival_time")} required />
-          </label>
-          <label className="space-y-1.5">
-            <span className={label}>Aircraft</span>
-            <select className={inputClass} value={form.aircraft_id} onChange={set("aircraft_id")} required>
-              {meta.aircraft.map((a) => (
-                <option key={a.id} value={a.id}>{a.model} ({a.capacity} seats)</option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1.5">
-            <span className={label}>Base fare (USD)</span>
-            <input type="number" min="0.01" step="0.01" className={inputClass} value={form.base_fare} onChange={set("base_fare")} required />
-          </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
+          <FormField label="Origin" htmlFor="f-origin">
+            <FormSelect id="f-origin" value={form.origin_code} onChange={setValue("origin_code")} options={airportOptions} placeholder="Select airport" />
+          </FormField>
+          <FormField label="Destination" htmlFor="f-destination">
+            <FormSelect
+              id="f-destination"
+              value={form.destination_code}
+              onChange={setValue("destination_code")}
+              options={airportOptions}
+              placeholder="Select airport"
+              disabledValues={form.origin_code ? [form.origin_code] : []}
+            />
+          </FormField>
+          <FormField label="Departure (UTC)" htmlFor="f-departure">
+            <DateTimePicker id="f-departure" value={form.departure_time} onChange={setValue("departure_time")} minDate={flight ? undefined : todayUtc} />
+          </FormField>
+          <FormField label="Arrival (UTC)" htmlFor="f-arrival">
+            <DateTimePicker
+              id="f-arrival"
+              value={form.arrival_time}
+              onChange={setValue("arrival_time")}
+              minDate={form.departure_time ? form.departure_time.slice(0, 10) : flight ? undefined : todayUtc}
+              invalid={!!form.arrival_time && !!form.departure_time && form.arrival_time <= form.departure_time}
+            />
+          </FormField>
+          <FormField label="Aircraft" htmlFor="f-aircraft">
+            <FormSelect id="f-aircraft" value={form.aircraft_id} onChange={setValue("aircraft_id")} options={aircraftOptions} placeholder="Select aircraft" />
+          </FormField>
+          <FormField label="Base fare (USD)" htmlFor="f-fare">
+            <div className="relative">
+              <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-sm text-slate-400">$</span>
+              <input id="f-fare" type="number" min="0.01" step="0.01" inputMode="decimal" className={`${inputClass} pl-7 font-mono`} value={form.base_fare} onChange={set("base_fare")} required />
+            </div>
+          </FormField>
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
@@ -724,10 +738,6 @@ function RankingTab() {
           </table>
         )}
       </TableCard>
-      <p className="text-xs text-slate-500 dark:text-slate-400">
-        Computed in MySQL by the <span className="font-mono">vw_RouteRanking</span> view using{" "}
-        <span className="font-mono">RANK() OVER (ORDER BY COUNT(b.id) DESC)</span> over confirmed bookings.
-      </p>
     </div>
   );
 }
@@ -775,9 +785,6 @@ function AuditTab() {
           </table>
         )}
       </TableCard>
-      <p className="text-xs text-slate-500 dark:text-slate-400">
-        Rows are written by the <span className="font-mono">trg_AfterBookingUpdate</span> trigger, never by application code.
-      </p>
     </div>
   );
 }

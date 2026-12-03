@@ -1,9 +1,11 @@
 import { LayoutDashboard, LogOut, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { useSignOut } from "@/components/SignOutDialog";
 
 /** Public-site header control: "Sign in" when signed out, a portal link + sign out when signed in. */
 export default function AuthMenu() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading } = useAuth();
+  const signOut = useSignOut("/");
 
   if (loading) return <span className="inline-block h-9 w-20" aria-hidden />;
 
@@ -41,12 +43,10 @@ export default function AuthMenu() {
         {admin ? <ShieldCheck className="h-3.5 w-3.5 text-amber-600 sm:hidden" /> : <LayoutDashboard className="h-3.5 w-3.5 text-blue-600 sm:hidden" />}
         <span className="hidden sm:inline">{admin ? "Admin console" : "My dashboard"}</span>
       </a>
+      {signOut.dialog}
       <button
         type="button"
-        onClick={async () => {
-          await logout();
-          window.location.assign("/");
-        }}
+        onClick={signOut.ask}
         aria-label="Sign out"
         title="Sign out"
         className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
