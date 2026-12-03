@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
-  Armchair,
   ArrowRight,
+  Armchair,
   CalendarClock,
+  CircleAlert,
   Loader2,
   Plane,
+  PlaneLanding,
   Search,
   Ticket,
+  UserRound,
   Wallet,
   X,
 } from "lucide-react";
-import { AppShell, FullPageSpinner, GlassCard, formatDateTime, money, useRequireUser } from "@/components/AppShell";
+import { AppShell, FullPageSpinner, GlassCard, PageHeader, formatDateTime, money, useRequireUser } from "@/components/AppShell";
 import { Notice } from "@/components/auth/AuthLayout";
 import { apiFetch, postJson } from "@/lib/auth";
 
@@ -33,8 +36,24 @@ interface Itinerary {
   total_fare: number;
 }
 
-export default function DashboardPage() {
-  const user = useRequireUser();
+type TripFilter = "upcoming" | "past" | "cancelled";
+
+const primaryButton =
+  "inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-500/25 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+
+function daysUntil(value: string) {
+  const ms = new Date(value).getTime() - Date.now();
+  return Math.max(0, Math.ceil(ms / 86_400_000));
+}
+
+/** Passenger portal: "overview" (/dashboard) or "trips" (/trips). */
+export default function DashboardPage({ view = "overview" }: { view?: "overview" | "trips" }) {
+  const user = useRequireUser({ role: "passenger" });
   const [items, setItems] = useState<Itinerary[] | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -70,109 +89,274 @@ export default function DashboardPage() {
 
   if (!user) return <FullPageSpinner />;
 
+  const dialog = cancelling && (
+    <CancelDialog
+      item={cancelling}
+      onClose={() => setCancelling(null)}
+      onDone={async (message) => {
+        setCancelling(null);
+        setNotice(message);
+        await load();
+      }}
+    />
+  );
+
+  const messages = (error || notice) && (
+    <div className="space-y-3 mb-6">
+      <Notice kind="error">{error}</Notice>
+      <Notice kind="success">{notice}</Notice>
+    </div>
+  );
+
+  if (view === "trips") {
+    return (
+      <AppShell portal="passenger" active="trips" title="My trips">
+        <TripsView groups={groups} loading={items === null} messages={messages} onCancel={setCancelling} />
+        {dialog}
+      </AppShell>
+    );
+  }
+
+  const next = groups.upcoming[0];
   const activeSeats = groups.upcoming.reduce((n, i) => n + i.seat_count, 0);
   const activeValue = groups.upcoming.reduce((n, i) => n + i.total_fare, 0);
 
   return (
-    <AppShell subtitle="Passenger Dashboard" active="dashboard">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
-        <div>
-          <p className="text-xs font-mono uppercase tracking-wider text-blue-600 dark:text-blue-400 mb-1">Itinerary Hub</p>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Welcome back, {user.first_name}</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Your confirmed flights, boarding passes and cancellations.</p>
-        </div>
-        <a
-          href="/flights"
-          className="inline-flex items-center gap-2 self-start rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-500/25 hover:bg-blue-700"
-        >
-          <Search className="h-4 w-4" /> Book a new flight
-        </a>
-      </div>
+    <AppShell portal="passenger" active="overview" title="Overview">
+      <PageHeader
+        eyebrow={greeting()}
+        title={`Welcome back, ${user.first_name}`}
+        description="Here's a summary of your upcoming travel with SkyTrust."
+        actions={
+          <a href="/flights" className={primaryButton}>
+            <Search className="h-4 w-4" /> Book a flight
+          </a>
+        }
+      />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+      {!user.profile_complete && (
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+          <CircleAlert className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <p className="flex-1 text-sm text-amber-800 dark:text-amber-200">
+            Add your passport and mobile number before booking. They're printed on your boarding pass.
+          </p>
+          <a href="/complete-profile?redirect=/dashboard" className="text-sm font-semibold text-amber-800 dark:text-amber-200 underline underline-offset-4">
+            Complete profile
+          </a>
+        </div>
+      )}
+
+      {messages}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Metric Icon={Plane} label="Upcoming trips" value={String(groups.upcoming.length)} />
         <Metric Icon={Armchair} label="Reserved seats" value={String(activeSeats)} />
-        <Metric Icon={Wallet} label="Active booking value" value={money(activeValue)} />
-      </div>
-
-      <div className="space-y-3 mb-6">
-        <Notice kind="error">{error}</Notice>
-        <Notice kind="success">{notice}</Notice>
+        <Metric Icon={Wallet} label="Upcoming fares" value={money(activeValue)} />
+        <Metric Icon={PlaneLanding} label="Flights taken" value={String(groups.past.length)} />
       </div>
 
       {items === null ? (
-        <div className="flex justify-center py-16">
+        <div className="flex justify-center py-16" role="status" aria-label="Loading bookings">
           <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
         </div>
       ) : (
-        <div className="space-y-10">
-          <Section title="Upcoming flights" empty="You have no upcoming flights. Explore the schedule to reserve your next trip.">
-            {groups.upcoming.map((i) => (
-              <ItineraryCard key={`${i.flight_id}-${i.status}`} item={i} onCancel={() => setCancelling(i)} />
-            ))}
-          </Section>
-          {groups.past.length > 0 && (
-            <Section title="Past flights">
-              {groups.past.map((i) => (
-                <ItineraryCard key={`${i.flight_id}-${i.status}`} item={i} />
-              ))}
-            </Section>
-          )}
-          {groups.cancelled.length > 0 && (
-            <Section title="Cancelled seats">
-              {groups.cancelled.map((i) => (
-                <ItineraryCard key={`${i.flight_id}-${i.status}`} item={i} />
-              ))}
-            </Section>
-          )}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            <section aria-labelledby="next-trip">
+              <h3 id="next-trip" className="text-sm font-semibold text-slate-500 dark:text-slate-400 mb-3">Next departure</h3>
+              {next ? <NextTripCard item={next} /> : <EmptyState message="You have no upcoming flights. Find a route and reserve your seat in a few steps." />}
+            </section>
+
+            {groups.upcoming.length > 1 && (
+              <section aria-labelledby="later-trips">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 id="later-trips" className="text-sm font-semibold text-slate-500 dark:text-slate-400">Later this season</h3>
+                  <a href="/trips" className="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline">View all trips</a>
+                </div>
+                <GlassCard className="divide-y divide-slate-200/80 dark:divide-slate-800">
+                  {groups.upcoming.slice(1, 4).map((i) => (
+                    <a key={i.flight_id} href={`/ticket/${i.flight_id}`} className="flex items-center gap-4 px-5 py-3.5 hover:bg-blue-500/5">
+                      <span className="font-mono text-sm font-bold w-28">{i.origin_code} → {i.destination_code}</span>
+                      <span className="flex-1 font-mono text-xs text-slate-500 dark:text-slate-400">{formatDateTime(i.departure_time)} UTC</span>
+                      <span className="text-xs text-slate-500">{i.seat_count} seat{i.seat_count === 1 ? "" : "s"}</span>
+                      <ArrowRight className="h-4 w-4 text-slate-400" />
+                    </a>
+                  ))}
+                </GlassCard>
+              </section>
+            )}
+          </div>
+
+          <aside className="space-y-4" aria-label="Quick actions">
+            <h3 className="text-sm font-semibold text-slate-500 dark:text-slate-400">Quick actions</h3>
+            <QuickAction href="/flights" Icon={Search} title="Search flights" text="Browse the live schedule and pick seats." />
+            <QuickAction href="/trips" Icon={Ticket} title="Manage trips" text="Boarding passes and cancellations." />
+            <QuickAction href="/profile" Icon={UserRound} title="Profile & security" text="Personal details and password." />
+          </aside>
         </div>
       )}
-
-      {cancelling && (
-        <CancelDialog
-          item={cancelling}
-          onClose={() => setCancelling(null)}
-          onDone={async (message) => {
-            setCancelling(null);
-            setNotice(message);
-            await load();
-          }}
-        />
-      )}
+      {dialog}
     </AppShell>
+  );
+}
+
+function TripsView({
+  groups,
+  loading,
+  messages,
+  onCancel,
+}: {
+  groups: Record<TripFilter, Itinerary[]>;
+  loading: boolean;
+  messages: ReactNode;
+  onCancel: (i: Itinerary) => void;
+}) {
+  const initial = (new URLSearchParams(window.location.search).get("tab") as TripFilter) || "upcoming";
+  const [filter, setFilter] = useState<TripFilter>(["upcoming", "past", "cancelled"].includes(initial) ? initial : "upcoming");
+
+  function choose(f: TripFilter) {
+    setFilter(f);
+    window.history.replaceState(null, "", f === "upcoming" ? "/trips" : `/trips?tab=${f}`);
+  }
+
+  const tabs: { key: TripFilter; label: string }[] = [
+    { key: "upcoming", label: "Upcoming" },
+    { key: "past", label: "Past" },
+    { key: "cancelled", label: "Cancelled" },
+  ];
+  const list = groups[filter];
+  const empty = {
+    upcoming: "You have no upcoming flights. Find a route and reserve your seat in a few steps.",
+    past: "Flights you've taken will appear here after departure.",
+    cancelled: "You haven't cancelled any seats.",
+  }[filter];
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Itinerary"
+        title="My trips"
+        description="Boarding passes, seat details and cancellations for every booking."
+        actions={
+          <a href="/flights" className={primaryButton}>
+            <Search className="h-4 w-4" /> Book a flight
+          </a>
+        }
+      />
+      {messages}
+      <div role="tablist" aria-label="Trip status" className="mb-6 inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/60 p-1">
+        {tabs.map(({ key, label }) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={filter === key}
+            onClick={() => choose(key)}
+            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer ${
+              filter === key ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            {label}
+            <span className={`rounded-full px-1.5 text-[11px] font-mono ${filter === key ? "bg-white/20" : "bg-slate-200 dark:bg-slate-800"}`}>
+              {loading ? "–" : groups[key].length}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-16" role="status" aria-label="Loading bookings">
+          <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+        </div>
+      ) : list.length === 0 ? (
+        <EmptyState message={empty} />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {list.map((i) => (
+            <ItineraryCard key={`${i.flight_id}-${i.status}`} item={i} onCancel={filter === "upcoming" ? () => onCancel(i) : undefined} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function NextTripCard({ item }: { item: Itinerary }) {
+  const days = daysUntil(item.departure_time);
+  return (
+    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 p-6 text-white shadow-lg shadow-blue-900/20">
+      <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
+      <div className="relative flex items-center justify-between mb-6">
+        <span className="font-mono text-xs tracking-wider text-blue-100">FLIGHT #ST-{item.flight_id}</span>
+        <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">
+          {days === 0 ? "Departs today" : `In ${days} day${days === 1 ? "" : "s"}`}
+        </span>
+      </div>
+      <div className="relative flex items-center justify-between gap-4 mb-6">
+        <div>
+          <p className="font-mono text-4xl font-bold tracking-wide">{item.origin_code}</p>
+          <p className="text-sm text-blue-100">{item.origin_city}</p>
+        </div>
+        <div className="flex-1 flex items-center gap-2 text-white/40">
+          <div className="h-px flex-1 border-t border-dashed border-current" />
+          <Plane className="h-5 w-5 text-white" />
+          <div className="h-px flex-1 border-t border-dashed border-current" />
+        </div>
+        <div className="text-right">
+          <p className="font-mono text-4xl font-bold tracking-wide">{item.destination_code}</p>
+          <p className="text-sm text-blue-100">{item.destination_city}</p>
+        </div>
+      </div>
+      <div className="relative flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-4">
+        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <span className="flex items-center gap-2"><CalendarClock className="h-4 w-4 text-blue-200" /> <span className="font-mono">{formatDateTime(item.departure_time)} UTC</span></span>
+          <span className="flex items-center gap-2"><Armchair className="h-4 w-4 text-blue-200" /> <span className="font-mono">{item.seats.join(", ")}</span></span>
+        </div>
+        <a href={`/ticket/${item.flight_id}`} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <Ticket className="h-4 w-4" /> Boarding pass
+        </a>
+      </div>
+    </div>
+  );
+}
+
+function QuickAction({ href, Icon, title, text }: { href: string; Icon: typeof Plane; title: string; text: string }) {
+  return (
+    <a href={href} className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-2xl">
+      <GlassCard className="flex items-center gap-4 p-4 transition-colors group-hover:border-blue-500/40">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400">
+          <Icon className="h-5 w-5" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{title}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{text}</p>
+        </div>
+        <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5" />
+      </GlassCard>
+    </a>
   );
 }
 
 function Metric({ Icon, label, value }: { Icon: typeof Plane; label: string; value: string }) {
   return (
-    <GlassCard className="p-5 flex items-center gap-4">
-      <div className="w-11 h-11 rounded-xl bg-blue-600/10 dark:bg-blue-500/15 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
-        <Icon className="w-5 h-5" />
+    <GlassCard className="p-4 sm:p-5">
+      <div className="flex items-center justify-between mb-3">
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
+        <Icon className="w-4 h-4 text-blue-600 dark:text-blue-400" />
       </div>
-      <div>
-        <p className="text-xs font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</p>
-        <p className="text-xl font-bold font-mono">{value}</p>
-      </div>
+      <p className="text-2xl font-bold font-mono tracking-tight">{value}</p>
     </GlassCard>
   );
 }
 
-function Section({ title, empty, children }: { title: string; empty?: string; children: React.ReactNode[] }) {
+function EmptyState({ message }: { message: string }) {
   return (
-    <section>
-      <h2 className="text-lg font-semibold mb-4">{title}</h2>
-      {children.length === 0 ? (
-        <GlassCard className="p-10 text-center">
-          <Ticket className="mx-auto mb-3 h-8 w-8 text-blue-600 dark:text-blue-400" />
-          <p className="text-sm text-slate-600 dark:text-slate-400 mb-5">{empty}</p>
-          <a href="/flights" className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
-            Explore available flights <ArrowRight className="h-4 w-4" />
-          </a>
-        </GlassCard>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">{children}</div>
-      )}
-    </section>
+    <GlassCard className="p-10 text-center">
+      <Ticket className="mx-auto mb-3 h-8 w-8 text-blue-600 dark:text-blue-400" />
+      <p className="text-sm text-slate-600 dark:text-slate-400 mb-5 max-w-sm mx-auto">{message}</p>
+      <a href="/flights" className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+        Explore available flights <ArrowRight className="h-4 w-4" />
+      </a>
+    </GlassCard>
   );
 }
 

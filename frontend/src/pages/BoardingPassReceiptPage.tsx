@@ -23,6 +23,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useTheme } from "@/components/ui/theme-provider";
+import { BrandLockup } from "@/components/brand/Logo";
+import SiteFooter from "@/components/SiteFooter";
+import AuthMenu from "@/components/auth/AuthMenu";
 
 /* =========================================================================
    TYPE DEFINITIONS & CONTRACTS
@@ -336,40 +339,20 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
       <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-white/80 dark:bg-[#0B0F19]/80 border-b border-slate-200/80 dark:border-slate-800/80 transition-colors print:hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           {/* Brand Identity */}
-          <a
-            href="/"
-            className="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg"
-          >
-            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shadow-blue-500/30 group-hover:scale-105 transition-transform">
-              <Plane className="w-5 h-5" />
-            </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-base tracking-tight text-slate-900 dark:text-white leading-tight">
-                SkyTrust Airlines
-              </span>
-              <span className="text-[10px] font-mono tracking-widest text-blue-600 dark:text-blue-400 font-medium">
-                DIGITAL PASS PORTAL
-              </span>
-            </div>
-          </a>
+          <BrandLockup />
 
           {/* Quick Links & Theme Switcher */}
           <div className="flex items-center gap-3">
-            <a
-              href="/flights"
-              className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors hidden sm:inline-block"
-            >
-              Search Flights
-            </a>
 
             {/* Theme Toggle */}
             <button
               onClick={toggleTheme}
-              aria-label="Toggle visual theme"
+              aria-label="Toggle theme"
               className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
+            <AuthMenu />
           </div>
         </div>
       </header>
@@ -811,29 +794,7 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
       {/* =========================================================================
           ZONE 5: MINIMALIST GLOBAL FOOTER (PRINT: HIDDEN)
       ========================================================================= */}
-      <footer className="border-t border-slate-200/80 dark:border-slate-800/80 bg-white/50 dark:bg-slate-900/50 py-6 transition-colors print:hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Plane className="w-4 h-4 text-blue-600" />
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              © 2026 SkyTrust Airlines Inc. All rights reserved. Electronic Ticket Document.
-            </span>
-          </div>
-
-          <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
-            <a href="#" className="hover:text-slate-900 dark:hover:text-white transition-colors">
-              Privacy Policy
-            </a>
-            <a href="#" className="hover:text-slate-900 dark:hover:text-white transition-colors">
-              Terms of Carriage
-            </a>
-            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-mono text-[11px]">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>All Systems Operational</span>
-            </div>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter className="print:hidden" />
     </div>
   );
 }
