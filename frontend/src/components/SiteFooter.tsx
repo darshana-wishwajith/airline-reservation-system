@@ -32,14 +32,6 @@ export default function SiteFooter({ onBaggage, className = "" }: { onBaggage?: 
             </>
           )}
         </nav>
-
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-mono">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-          </span>
-          <span className="text-slate-700 dark:text-slate-300 font-medium">All systems operational</span>
-        </div>
       </div>
     </footer>
   );

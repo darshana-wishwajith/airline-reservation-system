@@ -18,6 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { BrandLockup } from "@/components/brand/Logo";
+import { useSignOut } from "@/components/SignOutDialog";
 import { useIsDark } from "@/components/auth/AuthLayout";
 import { useAuth, type AuthUser } from "@/lib/auth";
 
@@ -87,7 +88,7 @@ export function AppShell({
   onNavigate?: (href: string) => boolean;
   children: ReactNode;
 }) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { isDark, toggleTheme } = useIsDark();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const isAdmin = portal === "admin";
@@ -108,9 +109,10 @@ export function AppShell({
     if (onNavigate?.(href)) e.preventDefault();
   };
 
-  async function signOut() {
-    await logout();
-    window.location.assign(isAdmin ? "/admin/login" : "/");
+  const signOutFlow = useSignOut(isAdmin ? "/admin/login" : "/");
+  function signOut() {
+    setDrawerOpen(false);
+    signOutFlow.ask();
   }
 
   const initials = `${user?.first_name?.[0] ?? ""}${user?.last_name?.[0] ?? ""}`.toUpperCase() || "?";
@@ -230,11 +232,6 @@ export function AppShell({
               </p>
               <h1 className="truncate text-base font-semibold leading-tight">{title}</h1>
             </div>
-            {isAdmin && (
-              <span className="hidden sm:inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                Staff access
-              </span>
-            )}
             <button
               onClick={toggleTheme}
               aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
@@ -249,6 +246,7 @@ export function AppShell({
           {children}
         </main>
       </div>
+      {signOutFlow.dialog}
     </div>
   );
 }
