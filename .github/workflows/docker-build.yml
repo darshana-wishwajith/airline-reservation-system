@@ -32,10 +32,24 @@ jobs:
 
       #step 04
       - name: Deploy Database Schema
+        env:
+          MYSQL_PWD: ${{ secrets.DB_PASSWORD }}
         run: |
-          mysql -h ars-db-server.mysql.database.azure.com -u ars_admin -p"${{ secrets.DB_PASSWORD }}" --ssl-mode=REQUIRED ars_db < ./database/01_schema.sql
+          set -euo pipefail
+          DB="mysql -h ars-db-server.mysql.database.azure.com -u ars_admin --ssl-mode=REQUIRED ars_db"
 
-          mysql -h ars-db-server.mysql.database.azure.com -u ars_admin -p"${{ secrets.DB_PASSWORD }}" --ssl-mode=REQUIRED ars_db < ./database/02_seed.sql
+          # Create any missing tables (never drops existing data)
+          $DB < ./database/01_schema.sql
 
-          mysql -h ars-db-server.mysql.database.azure.com -u ars_admin -p"${{ secrets.DB_PASSWORD }}" --ssl-mode=REQUIRED ars_db < ./database/03_logic.sql
+          # Load sample data only into an empty database, so real users and bookings are kept
+          AIRPORTS=$($DB -N -s -e "SELECT COUNT(*) FROM Airport;")
+          if [ "$AIRPORTS" -eq 0 ]; then
+            echo "Empty database: loading seed data"
+            $DB < ./database/02_seed.sql
+          else
+            echo "Database already has data ($AIRPORTS airports): skipping seed"
+          fi
+
+          # Views, triggers, procedures and indexes (safe to re-run)
+          $DB < ./database/03_logic.sql
           

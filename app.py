@@ -21,7 +21,9 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "super-secret")
 # Allow your React frontend to send requests and secure JWT cookies.
 # FRONTEND_ORIGINS is a comma-separated list, e.g. "https://my-app.vercel.app,http://localhost:5173"
-FRONTEND_ORIGINS = [o.strip() for o in os.environ.get("FRONTEND_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
+# Trailing slashes are stripped: browsers send the Origin header without one, so
+# "https://my-app.vercel.app/" would otherwise never match and CORS would block every request.
+FRONTEND_ORIGINS = [o.strip().rstrip("/") for o in os.environ.get("FRONTEND_ORIGINS", "http://localhost:5173").split(",") if o.strip().rstrip("/")]
 CORS(app, supports_credentials=True, origins=FRONTEND_ORIGINS)
 # Set JWT_CROSS_SITE=true in Azure when the frontend is on a different domain (e.g. Vercel).
 # Browsers only send cross-site cookies when they are SameSite=None and Secure.
@@ -189,6 +191,38 @@ def get_flights():
     except Error as e:
         # Internal Server Error
         return jsonify({'Error': 'Database connection failed', 'details': str(e)}), 500 
+
+    finally:
+        cursor.close()
+        conn.close()
+
+# Search flights by origin and/or destination airport code (Read API)
+# e.g. /api/search?origin=CMB&destination=DXB
+@app.route('/api/search', methods=['GET'])
+def search_flights():
+    origin = request.args.get('origin', '').strip().upper()
+    destination = request.args.get('destination', '').strip().upper()
+
+    query = 'SELECT * FROM vw_FlightAvailability WHERE 1=1'
+    params = []
+    if origin:
+        query += ' AND origin_code = %s'
+        params.append(origin)
+    if destination:
+        query += ' AND destination_code = %s'
+        params.append(destination)
+    query += ' ORDER BY departure_time;'
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        cursor.execute(query, tuple(params))
+        flights = cursor.fetchall()
+        return jsonify(flights), 200
+
+    except Error as e:
+        return jsonify({'Error': 'Database connection failed', 'details': str(e)}), 500
 
     finally:
         cursor.close()
