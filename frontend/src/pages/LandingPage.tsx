@@ -622,22 +622,17 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Hero Header */}
           <div className="text-center max-w-3xl mx-auto space-y-4">
-            {/* System Feature Badge (Replaced AI buzzword with real available feature) */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/80 text-blue-700 dark:text-blue-300">
-              <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Verified Scheduled Routes • Live Seat Inventory</span>
-            </div>
 
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.15]">
-              Seamless Journeys <br className="hidden sm:block" />
+              Book your next flight <br className="hidden sm:block" />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-300">
-                Across the Globe
+                in a few clicks
               </span>
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mx-auto">
-              Real-time seat availability, transparent pricing, and instant ticket
-              confirmations powered by enterprise-grade reliability.
+              Search scheduled routes, pick your exact seat on the cabin map and get
+              your boarding pass as soon as you book.
             </p>
           </div>
 
@@ -734,30 +729,11 @@ export default function LandingPage() {
           {/* Section Header */}
           <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="relative flex h-2 w-2">
-                  <span
-                    className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                      isLiveFeed ? "bg-emerald-400" : "bg-blue-400"
-                    }`}
-                  />
-                  <span
-                    className={`relative inline-flex rounded-full h-2 w-2 ${
-                      isLiveFeed ? "bg-emerald-500" : "bg-blue-500"
-                    }`}
-                  />
-                </span>
-                <span className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {isLiveFeed
-                    ? "Live Telemetry Connected"
-                    : "Verified Scheduled Inventory"}
-                </span>
-              </div>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                Popular Scheduled Routes
+                Upcoming flights
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-                Live seat counts updated directly from our flight network.
+                Seats left are shown for every flight.
               </p>
             </div>
 
@@ -965,11 +941,10 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-14">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Engineered for Absolute Reliability
+              Why book with SkyTrust
             </h2>
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 mt-2">
-              Every reservation is backed by transactional ACID guarantees, eliminating
-              seat collisions and unexpected fees.
+              Clear prices, your choice of seat and easy changes after you book.
             </p>
           </div>
 
@@ -980,11 +955,11 @@ export default function LandingPage() {
                 <ShieldCheck className="w-6 h-6" />
               </div>
               <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
-                Real-Time Seat Locks
+                Choose your seat
               </h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                ACID-protected seat reservations ensure zero double-booking collisions,
-                locking inventory with deterministic accuracy while you checkout.
+                Pick exactly where you sit from the cabin map. A seat can only be
+                booked by one passenger, so what you choose is what you get.
               </p>
             </div>
 
@@ -994,11 +969,11 @@ export default function LandingPage() {
                 <Luggage className="w-6 h-6" />
               </div>
               <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
-                Transparent Baggage Policy
+                Simple baggage rules
               </h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Built-in excess calculation with a generous 20kg free allowance per ticket.
-                Zero hidden surcharge surprises at the departure gate.
+                Every ticket includes 20kg of checked baggage. Extra weight is $15 per kg,
+                and you can work out the cost before you fly.
               </p>
             </div>
 
@@ -1008,11 +983,11 @@ export default function LandingPage() {
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
-                Instant Digital Boarding Pass
+                Manage your trips
               </h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Retrieve unified multi-seat passes and manage cancellations with one click.
-                Download verifiable boarding telemetry anytime.
+                View your boarding pass, see all your seats in one place and cancel
+                seats you no longer need from your dashboard.
               </p>
             </div>
           </div>
@@ -1029,16 +1004,12 @@ export default function LandingPage() {
 
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-xs font-semibold backdrop-blur-md">
-                <Luggage className="w-3.5 h-3.5" />
-                <span>Luggage Transparency Standard</span>
-              </div>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
                 Traveling with extra luggage?
               </h2>
               <p className="text-blue-100 text-sm sm:text-base leading-relaxed">
-                Estimate excess baggage fees before you fly. All tickets include 20kg
-                complimentary checked baggage with predictable excess rates.
+                Every ticket includes 20kg of checked baggage. Use the calculator to
+                see what any extra weight will cost.
               </p>
             </div>
 
@@ -1047,7 +1018,7 @@ export default function LandingPage() {
               onClick={() => setIsBaggageModalOpen(true)}
               className="self-start md:self-auto bg-white hover:bg-slate-100 text-blue-700 active:scale-95 font-semibold text-sm px-6 py-3 rounded-xl shadow-lg transition-all duration-200 cursor-pointer"
             >
-              Calculate Baggage Surcharge
+              Calculate baggage fee
             </button>
           </div>
         </div>
@@ -1082,7 +1053,7 @@ export default function LandingPage() {
                   Baggage Surcharge Calculator
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Interactive weight estimator with 20kg free allowance
+                  20kg included, then $15 per kg
                 </p>
               </div>
             </div>

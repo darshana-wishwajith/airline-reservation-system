@@ -8,7 +8,6 @@ import {
   Printer,
   Download,
   ArrowLeft,
-  CheckCircle2,
   ShieldCheck,
   Luggage,
   Eye,
@@ -17,10 +16,8 @@ import {
   Moon,
   MapPin,
   User,
-  CreditCard,
   Share2,
   Check,
-  Sparkles,
 } from "lucide-react";
 import { useTheme } from "@/components/ui/theme-provider";
 import { BrandLockup } from "@/components/brand/Logo";
@@ -253,8 +250,7 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
   const seatCount = Math.max(1, data.seats?.length || 1);
   const baseFarePerSeat = Number(data.base_fare) || 0;
   const subtotalBaseFare = baseFarePerSeat * seatCount;
-  const aviationSecurityFee = 35.0 * seatCount;
-  const totalAmountPaid = subtotalBaseFare + aviationSecurityFee;
+  const totalAmountPaid = subtotalBaseFare;
 
   // Primary Booking Reference Token
   const primaryBookingRef = useMemo(() => {
@@ -445,7 +441,7 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Official Electronic Passenger Ticket & Boarding Pass
+                    Boarding pass
                   </p>
                 </div>
               </div>
@@ -583,9 +579,6 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
                   <div className="font-mono text-sm font-bold text-slate-900 dark:text-white tracking-wider">
                     {displayedPassport}
                   </div>
-                  <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                    Verified ID
-                  </div>
                 </div>
 
                 {/* 3. Boarding Group & Cabin Tier */}
@@ -645,9 +638,6 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Confirmed Seats ({seatCount})
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400">
-                      All Assigned
-                    </span>
                   </div>
 
                   {/* Seat allocation pills */}
@@ -673,7 +663,7 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
                       ))
                     ) : (
                       <div className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-900/60 font-mono text-xs">
-                        Seat 12A • Ref #10492
+                        No seats
                       </div>
                     )}
                   </div>
@@ -688,12 +678,6 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-                    <span>Aviation Safety & Infrastructure Fee</span>
-                    <span className="font-mono font-medium text-slate-900 dark:text-slate-200">
-                      ${aviationSecurityFee.toFixed(2)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
                     <span>Complimentary Baggage Allowance</span>
                     <span className="font-mono font-medium text-emerald-600 dark:text-emerald-400">
                       Included (20kg)
@@ -703,28 +687,13 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-700 flex items-baseline justify-between">
                     <div>
                       <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 block">
-                        Total Paid
-                      </span>
-                      <span className="text-[10px] text-slate-400">
-                        Electronic Receipt
+                        Total fare
                       </span>
                     </div>
                     <div className="text-right">
                       <span className="font-mono text-2xl font-black text-blue-600 dark:text-blue-400">
                         ${totalAmountPaid.toFixed(2)}
                       </span>
-                    </div>
-                  </div>
-
-                  {/* Payment Method Verification Badge */}
-                  <div className="pt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                    <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Verified & Paid</span>
-                    </div>
-                    <div className="flex items-center gap-1 font-mono text-[10px]">
-                      <CreditCard className="w-3 h-3 text-slate-400" />
-                      <span>Visa Debit (•••• 4242)</span>
                     </div>
                   </div>
                 </div>
@@ -738,11 +707,11 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
                 {/* SVG Code 128 Barcode */}
                 <div className="w-full pt-1">
                   <AviationBarcodeSvg
-                    value={`SKYTRUST-${data.flight_number || "ST204"}-${data.seats?.map((s) => s.seat_no).join("") || "12A12B"}`}
+                    value={`SKYTRUST-${data.flight_number || "ST204"}-${data.seats?.map((s) => s.seat_no).join("") || ""}`}
                     className="w-full h-12"
                   />
                   <div className="font-mono text-[10px] text-slate-400 uppercase tracking-widest text-center mt-2">
-                    SCAN FOR BOARDING GATE ACCESS
+                    Booking reference
                   </div>
                 </div>
 
@@ -758,7 +727,7 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
         {/* =======================================================================
             ZONE 4: PASSENGER ADVISORY & SECURITY NOTICE (PRINT: HIDDEN)
         ======================================================================= */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 print:hidden">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 print:hidden">
           <div className="p-4 rounded-2xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800/70 space-y-1.5 shadow-xs">
             <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
               <Luggage className="w-4 h-4" />
@@ -772,20 +741,10 @@ function BoardingPassView({ initialData }: { initialData: BoardingPassPayload })
           <div className="p-4 rounded-2xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800/70 space-y-1.5 shadow-xs">
             <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
               <ShieldCheck className="w-4 h-4" />
-              <span className="text-xs font-bold text-slate-900 dark:text-white">TSA / Customs Check</span>
+              <span className="text-xs font-bold text-slate-900 dark:text-white">Passport check</span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Have your physical passport ({displayedPassport}) ready alongside this mobile or printed pass.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800/70 space-y-1.5 shadow-xs">
-            <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
-              <Sparkles className="w-4 h-4" />
-              <span className="text-xs font-bold text-slate-900 dark:text-white">SkyTrust Support</span>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Need assistance or rebooking? Our flight concierge desk is available 24/7 at all hub terminals.
             </p>
           </div>
         </div>

@@ -786,18 +786,9 @@ export default function FlightDiscoveryPage() {
           ZONE 3: RESULTS SECTION & SHADCN CONTROLS (relative z-10)
       ========================================================================= */}
       <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-24">
-        {/* Results Header with Telemetry, View Mode Toggle, and Shadcn Select Sort */}
+        {/* Results header, view mode toggle and sort */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 mb-8 border-b border-slate-200/70 dark:border-slate-800/70">
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 bg-blue-400" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500" />
-              </span>
-              <span className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Live Flight Network Telemetry
-              </span>
-            </div>
             <div className="flex items-center gap-3">
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
                 Available Flights
@@ -807,7 +798,7 @@ export default function FlightDiscoveryPage() {
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Real-time seat counts and scheduled fares across our verified airline network.
+              Fares are per seat. Seats left are shown on each flight.
             </p>
           </div>
 
@@ -1144,9 +1135,6 @@ export default function FlightDiscoveryPage() {
                         <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded border border-slate-200/60 dark:border-slate-700/60">
                           {flight.flight_number || `#FL-${flight.flight_id}`}
                         </span>
-                        <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
-                          On Time
-                        </span>
                       </div>
                       <div
                         className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate max-w-[150px]"
@@ -1307,7 +1295,7 @@ export default function FlightDiscoveryPage() {
                   Baggage Policy & Fee Calculator
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Transparent calculations: 20kg free allowance + $15/kg excess
+                  20kg included, then $15 per kg
                 </p>
               </div>
             </div>
@@ -1382,10 +1370,7 @@ export default function FlightDiscoveryPage() {
 
                 <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-baseline">
                   <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                    {dbBaggageFee !== null ? "Baggage Surcharge:" : "Estimated Baggage Surcharge:"}
-                    <span className="block text-[10px] font-mono font-normal text-slate-500 dark:text-slate-400">
-                      {dbBaggageFee !== null ? "via MySQL CalculateBaggageFee()" : "calculating…"}
-                    </span>
+                    {dbBaggageFee !== null ? "Baggage fee:" : "Calculating…"}
                   </span>
                   <span className="font-mono text-2xl font-black text-blue-600 dark:text-blue-400">
                     ${baggageSurcharge.toFixed(2)}

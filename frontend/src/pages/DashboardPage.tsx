@@ -492,7 +492,7 @@ function CancelDialog({
         </div>
 
         <p className="text-xs text-slate-600 dark:text-slate-400 rounded-lg bg-amber-500/10 border border-amber-500/20 p-3 mb-4">
-          This runs the <span className="font-mono">CancelBooking</span> stored procedure in one atomic transaction. Released seats return to the schedule immediately and cannot be restored.
+          Cancelled seats are released straight away and can be booked by other passengers. This can't be undone.
         </p>
 
         {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
