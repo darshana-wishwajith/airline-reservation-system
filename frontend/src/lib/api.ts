@@ -1,6 +1,8 @@
 import type { FlightSchedule } from './types';
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+// API calls are same-origin: Vite (local) and Vercel (production) proxy /api to
+// Flask. That keeps login cookies first-party and lets CSRF protection work.
+export const API_BASE_URL = '';
 
 const defaultHeaders: RequestInit = {
   credentials: 'include' as RequestCredentials,

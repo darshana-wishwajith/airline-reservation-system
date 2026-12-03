@@ -3,6 +3,7 @@ USE ars_db;
 -- IDEMPOTENT SETUP
 DROP VIEW IF EXISTS vw_FlightAvailability;
 DROP VIEW IF EXISTS vw_PublicFlightSchedule;
+DROP VIEW IF EXISTS vw_RouteRanking;
 DROP TRIGGER IF EXISTS trg_AfterBookingInsert;
 DROP PROCEDURE IF EXISTS CancelBooking;
 DROP FUNCTION IF EXISTS CalculateBaggageFee;
@@ -29,15 +30,43 @@ SELECT
     JOIN Airport a_origin ON f.origin_code = a_origin.code
     JOIN Airport a_dest ON f.destination_code = a_dest.code;
 
--- view 02 - Public Flight Schedule
+-- View 02 - Public Flight Schedule (security view for guests / the public search)
+-- Only upcoming flights, and no internal inventory columns (aircraft id, booked_seats)
 CREATE VIEW vw_PublicFlightSchedule AS
 SELECT
+    flight_id,
     origin_code,
+    origin_airport,
+    origin_city,
     destination_code,
+    destination_airport,
+    destination_city,
     departure_time,
-    arrival_time
+    arrival_time,
+    base_fare,
+    aircraft_model,
+    total_seats,
+    remaining_seats
+FROM vw_FlightAvailability
+WHERE departure_time > NOW();
 
-FROM Flight;
+-- View 03 - Route popularity ranking (admin analytics)
+-- LEFT JOIN keeps routes with zero bookings; RANK() is a window function over the grouped rows
+CREATE VIEW vw_RouteRanking AS
+SELECT
+    f.origin_code,
+    a_origin.city AS origin_city,
+    f.destination_code,
+    a_dest.city AS destination_city,
+    COUNT(DISTINCT f.id) AS flight_count,
+    COUNT(b.id) AS seats_booked,
+    COALESCE(SUM(CASE WHEN b.id IS NOT NULL THEN f.base_fare END), 0) AS revenue,
+    RANK() OVER (ORDER BY COUNT(b.id) DESC) AS route_rank
+FROM Flight f
+JOIN Airport a_origin ON f.origin_code = a_origin.code
+JOIN Airport a_dest ON f.destination_code = a_dest.code
+LEFT JOIN Booking b ON b.flight_id = f.id AND b.status = 'CONFIRMED'
+GROUP BY f.origin_code, a_origin.city, f.destination_code, a_dest.city;
 
 DELIMITER //
 

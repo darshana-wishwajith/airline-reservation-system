@@ -5,3 +5,6 @@ python-dotenv
 Flask-JWT-Extended
 Werkzeug
 Flask-CORS
+Flask-Limiter
+google-auth
+requests
