@@ -1,0 +1,62 @@
+SkyTrust Airline Reservation System - ICT 2308 Database Systems Mini Project
+=============================================================================
+
+TECHNOLOGIES
+------------
+Database      : MySQL 8.0 (InnoDB engine)            - tested on 8.0.46
+Backend       : Python 3.12 + Flask 3.0 (JSON REST API)
+Frontend      : React 19 + TypeScript, Vite 8, Tailwind CSS v4, TanStack Router
+Containers    : Docker + Docker Compose
+Production    : Azure Database for MySQL, Azure App Service (backend),
+                Vercel (frontend), GitHub Actions (CI/CD)
+
+SOFTWARE NEEDED TO RUN THE PROJECT
+----------------------------------
+1. Docker Desktop (includes Docker Compose)   https://www.docker.com/products/docker-desktop
+   - everything else (MySQL, Python, Node.js) runs inside containers
+Optional, only to run without Docker:
+2. MySQL Server 8.0+ and MySQL Workbench
+3. Python 3.12
+4. Node.js 24 (npm)
+
+PYTHON DEPENDENCIES (requirements.txt)
+--------------------------------------
+Flask==3.0.2                   web framework
+mysql-connector-python==8.3.0  MySQL driver (raw parameterized SQL, transactions)
+gunicorn==21.2.0               production WSGI server
+python-dotenv                  .env loading            (tested 1.2.4)
+Flask-JWT-Extended             JWT auth in HttpOnly cookies (tested 4.7.4)
+Werkzeug                       password hashing        (tested 3.1.9)
+Flask-CORS                     CORS for local dev      (tested 6.0.5)
+Flask-Limiter                  rate limiting           (tested 4.1.1)
+google-auth                    Google sign-in          (tested 2.63.2)
+requests                       HTTP client for google-auth (tested 2.34.2)
+
+FRONTEND DEPENDENCIES (frontend/package.json, installed by npm)
+---------------------------------------------------------------
+react / react-dom 19, @tanstack/react-router, tailwindcss 4, lucide-react,
+@react-oauth/google, @fontsource-variable/geist(-mono), class-variance-authority,
+@base-ui/react, shadcn, tw-animate-css
+Dev: vite 8, typescript 6, @vitejs/plugin-react, @tanstack/router-plugin, oxlint
+
+DATABASE SCRIPTS (run in this order; all are safe to re-run except 02)
+----------------------------------------------------------------------
+database/01_schema.sql           tables, keys, constraints
+database/02_seed.sql             sample data (only for an empty database)
+database/03_logic.sql            views, stored procedure, function, trigger, indexes
+database/04_auth_migration.sql   authentication columns
+database/05_integrity_admin.sql  seat uniqueness, audit log + trigger, admin role
+
+HOW TO RUN
+----------
+1. Open a terminal in the project folder.
+2. (Optional) copy .env.example to .env to enable Google sign-in / email sending.
+3. docker compose up --build
+4. Open http://localhost:5173   (API: http://localhost:5000/api/flights)
+   MySQL is published on localhost:3307 (user root, password in docker-compose.yml).
+5. Create an administrator after signing up:
+     UPDATE Passenger SET role = 'ADMIN' WHERE email = '<your email>';
+6. Without SMTP settings, sign-up verification codes are printed in:
+     docker compose logs backend
+
+To start again from a clean database: docker compose down -v, then step 3.

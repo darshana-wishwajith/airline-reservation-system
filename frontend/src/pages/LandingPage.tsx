@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../lib/api";
+import AuthMenu from "@/components/auth/AuthMenu";
 import { useState, useEffect, useRef } from "react";
 import {
   Plane,
@@ -58,99 +59,6 @@ const AVAILABLE_AIRPORTS: AirportItem[] = [
   { code: "YYZ", city: "Toronto", name: "Pearson International Airport" },
 ];
 
-// Enterprise-grade fallback dataset ensuring immediate, resilient rendering
-const MOCK_FLIGHTS: FlightSummary[] = [
-  {
-    flight_id: 101,
-    origin_code: "CMB",
-    origin_airport: "Bandaranaike International Airport",
-    origin_city: "Colombo",
-    destination_code: "JFK",
-    destination_airport: "John F. Kennedy International Airport",
-    destination_city: "New York",
-    departure_time: "2026-10-24T14:30:00Z",
-    arrival_time: "2026-10-25T07:15:00Z",
-    base_fare: 850,
-    remaining_seats: 18,
-    flight_number: "ST-102",
-    aircraft_model: "Boeing 777-300ER",
-  },
-  {
-    flight_id: 102,
-    origin_code: "CMB",
-    origin_airport: "Bandaranaike International Airport",
-    origin_city: "Colombo",
-    destination_code: "LHR",
-    destination_airport: "Heathrow Airport",
-    destination_city: "London",
-    departure_time: "2026-10-25T08:15:00Z",
-    arrival_time: "2026-10-25T15:40:00Z",
-    base_fare: 720,
-    remaining_seats: 4, // Triggers amber warning badge (<= 5)
-    flight_number: "ST-204",
-    aircraft_model: "Airbus A350-900",
-  },
-  {
-    flight_id: 103,
-    origin_code: "DXB",
-    origin_airport: "Dubai International Airport",
-    origin_city: "Dubai",
-    destination_code: "SIN",
-    destination_airport: "Changi Airport",
-    destination_city: "Singapore",
-    departure_time: "2026-10-25T21:45:00Z",
-    arrival_time: "2026-10-26T09:20:00Z",
-    base_fare: 540,
-    remaining_seats: 26,
-    flight_number: "ST-309",
-    aircraft_model: "Boeing 787-9 Dreamliner",
-  },
-  {
-    flight_id: 104,
-    origin_code: "HND",
-    origin_airport: "Haneda Airport",
-    origin_city: "Tokyo",
-    destination_code: "LAX",
-    destination_airport: "Los Angeles International Airport",
-    destination_city: "Los Angeles",
-    departure_time: "2026-10-26T17:00:00Z",
-    arrival_time: "2026-10-26T10:50:00Z",
-    base_fare: 960,
-    remaining_seats: 9,
-    flight_number: "ST-415",
-    aircraft_model: "Airbus A380-800",
-  },
-  {
-    flight_id: 105,
-    origin_code: "LHR",
-    origin_airport: "Heathrow Airport",
-    origin_city: "London",
-    destination_code: "JFK",
-    destination_airport: "John F. Kennedy International Airport",
-    destination_city: "New York",
-    departure_time: "2026-10-27T11:20:00Z",
-    arrival_time: "2026-10-27T14:45:00Z",
-    base_fare: 610,
-    remaining_seats: 3, // Amber warning
-    flight_number: "ST-528",
-    aircraft_model: "Boeing 777-300ER",
-  },
-  {
-    flight_id: 106,
-    origin_code: "SIN",
-    origin_airport: "Changi Airport",
-    origin_city: "Singapore",
-    destination_code: "CMB",
-    destination_airport: "Bandaranaike International Airport",
-    destination_city: "Colombo",
-    departure_time: "2026-10-28T19:10:00Z",
-    arrival_time: "2026-10-28T20:45:00Z",
-    base_fare: 390,
-    remaining_seats: 32,
-    flight_number: "ST-108",
-    aircraft_model: "Airbus A320neo",
-  },
-];
 
 // Helper to format HH:mm time
 function formatTimeOnly(isoDateString?: string) {
@@ -564,11 +472,11 @@ export default function LandingPage() {
   // Search HUD State
   const [origin, setOrigin] = useState("Colombo (CMB)");
   const [destination, setDestination] = useState("New York (JFK)");
-  const [departureDate, setDepartureDate] = useState("2026-10-24");
+  const [departureDate, setDepartureDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [isSwapping, setIsSwapping] = useState(false);
 
   // Flights & Live Feed State
-  const [flights, setFlights] = useState<FlightSummary[]>(MOCK_FLIGHTS);
+  const [flights, setFlights] = useState<FlightSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLiveFeed, setIsLiveFeed] = useState(false);
 
@@ -591,14 +499,14 @@ export default function LandingPage() {
         const response = await fetch(`${API_BASE_URL}/api/flights`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
-        if (isMounted && Array.isArray(data) && data.length > 0) {
+        if (isMounted && Array.isArray(data)) {
           setFlights(data);
           setIsLiveFeed(true);
         }
       } catch {
-        // Backend offline or unreachable — render verified mock inventory
+        // Backend offline or unreachable: show no routes rather than invented ones
         if (isMounted) {
-          setFlights(MOCK_FLIGHTS);
+          setFlights([]);
           setIsLiveFeed(false);
         }
       } finally {
@@ -717,12 +625,7 @@ export default function LandingPage() {
             </button>
 
             {/* Sign In CTA */}
-            <a
-              href="/login"
-              className="hidden sm:inline-flex text-sm font-medium px-3.5 py-2 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors"
-            >
-              Sign In
-            </a>
+            <AuthMenu />
 
             {/* Book Now Primary Button */}
             <a
@@ -932,6 +835,12 @@ export default function LandingPage() {
                   </div>
                 </div>
               ))
+            ) : flights.length === 0 ? (
+              <div className="md:col-span-3 rounded-2xl p-8 text-center bg-white/80 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800/80 text-sm text-slate-600 dark:text-slate-400">
+                {isLiveFeed
+                  ? "No upcoming flights are scheduled right now. Please check back soon."
+                  : "The flight schedule is unavailable right now. Please try again shortly."}
+              </div>
             ) : (
               flights.slice(0, 3).map((flight) => {
                 const isCriticallyLow = flight.remaining_seats <= 5;

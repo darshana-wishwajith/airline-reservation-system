@@ -14,6 +14,13 @@ export default defineConfig({
     tailwindcss()
   ],
   server: {
+    proxy: {
+      // Same-origin API in development, like the Vercel rewrite in production
+      "/api": {
+        target: process.env.API_PROXY_TARGET || "http://localhost:5000",
+        changeOrigin: true,
+      },
+    },
     watch: {
       // Set VITE_USE_POLLING=true when running inside Docker on Windows/macOS
       usePolling: process.env.VITE_USE_POLLING === "true",

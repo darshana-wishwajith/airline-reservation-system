@@ -1,0 +1,669 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  BarChart3,
+  ClipboardList,
+  History,
+  Loader2,
+  Pencil,
+  PlaneTakeoff,
+  Plus,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react";
+import { AppShell, FullPageSpinner, GlassCard, formatDateTime, money, useRequireUser } from "@/components/AppShell";
+import { Notice, inputClass } from "@/components/auth/AuthLayout";
+import { apiFetch, postJson } from "@/lib/auth";
+
+/* =========================================================================
+   Types matching the /api/admin/* responses
+========================================================================= */
+interface AdminFlight {
+  flight_id: number;
+  aircraft_id: number;
+  origin_code: string;
+  origin_city: string;
+  destination_code: string;
+  destination_city: string;
+  departure_time: string;
+  arrival_time: string;
+  base_fare: number | string;
+  aircraft_model: string;
+  total_seats: number;
+  booked_seats: number;
+  remaining_seats: number;
+  departed: boolean;
+}
+
+interface AdminBooking {
+  booking_id: number;
+  seat_no: string;
+  status: "CONFIRMED" | "CANCELLED";
+  booking_date: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  flight_id: number;
+  origin_code: string;
+  destination_code: string;
+  departure_time: string;
+  base_fare: number | string;
+  departed: boolean;
+}
+
+interface RouteRank {
+  route_rank: number;
+  origin_code: string;
+  origin_city: string;
+  destination_code: string;
+  destination_city: string;
+  flight_count: number;
+  seats_booked: number;
+  revenue: number | string;
+}
+
+interface AuditEntry {
+  id: number;
+  booking_id: number;
+  old_status: string;
+  new_status: string;
+  changed_at: string;
+  seat_no: string;
+  flight_id: number;
+  origin_code: string;
+  destination_code: string;
+  first_name: string;
+  last_name: string;
+}
+
+interface Meta {
+  airports: { code: string; name: string; city: string }[];
+  aircraft: { id: number; model: string; capacity: number }[];
+}
+
+type Tab = "flights" | "bookings" | "ranking" | "audit";
+
+const TABS: { key: Tab; label: string; Icon: typeof PlaneTakeoff }[] = [
+  { key: "flights", label: "Flight schedule", Icon: PlaneTakeoff },
+  { key: "bookings", label: "All bookings", Icon: ClipboardList },
+  { key: "ranking", label: "Route ranking", Icon: BarChart3 },
+  { key: "audit", label: "Audit log", Icon: History },
+];
+
+/** GET a JSON admin endpoint, throwing the API's error message. */
+async function getJson<T>(path: string): Promise<T> {
+  const res = await apiFetch(path);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data as T;
+}
+
+/* =========================================================================
+   PAGE
+========================================================================= */
+export default function AdminPage() {
+  const user = useRequireUser({ admin: true });
+  const [tab, setTab] = useState<Tab>("flights");
+
+  if (!user) return <FullPageSpinner />;
+
+  return (
+    <AppShell subtitle="Administrator Back-Office" active="admin">
+      <div className="mb-6">
+        <p className="text-xs font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1">Admin portal</p>
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Operations control</h1>
+        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage the flight schedule, review every reservation and monitor booking activity.</p>
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-6" role="tablist">
+        {TABS.map(({ key, label, Icon }) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold border transition-colors cursor-pointer ${
+              tab === key
+                ? "bg-blue-600 border-blue-600 text-white shadow-sm shadow-blue-500/25"
+                : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <Icon className="w-4 h-4" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "flights" && <FlightsTab />}
+      {tab === "bookings" && <BookingsTab />}
+      {tab === "ranking" && <RankingTab />}
+      {tab === "audit" && <AuditTab />}
+    </AppShell>
+  );
+}
+
+/* =========================================================================
+   Shared table helpers
+========================================================================= */
+const th = "px-4 py-3 text-left text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400";
+const td = "px-4 py-3 text-sm whitespace-nowrap";
+
+function useLoader<T>(path: string) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      setData(await getJson<T>(path));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }, [path]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  return { data, error, load };
+}
+
+function TableCard({ title, onRefresh, actions, children }: { title: string; onRefresh: () => void; actions?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <GlassCard className="overflow-hidden">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200/80 dark:border-slate-800">
+        <h2 className="font-semibold">{title}</h2>
+        <div className="flex items-center gap-2">
+          {actions}
+          <button onClick={onRefresh} aria-label="Refresh" className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+            <RefreshCw className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+      <div className="overflow-x-auto">{children}</div>
+    </GlassCard>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="flex justify-center py-12">
+      <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+    </div>
+  );
+}
+
+function StatusPill({ status, departed }: { status: string; departed?: boolean }) {
+  const style =
+    status === "CANCELLED"
+      ? "bg-slate-200 dark:bg-slate-800 text-slate-500 border-slate-300/50 dark:border-slate-700"
+      : departed
+        ? "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20"
+        : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
+  return (
+    <span className={`font-mono text-[11px] font-semibold tracking-wider px-2 py-0.5 rounded-full border ${style}`}>
+      {status === "CONFIRMED" && departed ? "DEPARTED" : status}
+    </span>
+  );
+}
+
+/* =========================================================================
+   FLIGHTS: Create / Read / Update / Delete (FR-4.1)
+========================================================================= */
+function FlightsTab() {
+  const { data, error, load } = useLoader<AdminFlight[]>("/api/admin/flights");
+  const meta = useLoader<Meta>("/api/admin/meta");
+  const [editing, setEditing] = useState<AdminFlight | "new" | null>(null);
+  const [notice, setNotice] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [deleting, setDeleting] = useState<number | null>(null);
+
+  async function remove(f: AdminFlight) {
+    if (!window.confirm(`Delete flight #${f.flight_id} (${f.origin_code} → ${f.destination_code})? This cannot be undone.`)) return;
+    setDeleting(f.flight_id);
+    setNotice("");
+    setActionError("");
+    try {
+      const res = await apiFetch(`/api/admin/flights/${f.flight_id}`, { method: "DELETE" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "The flight could not be deleted.");
+      setNotice(body.message);
+      await load();
+    } catch (err) {
+      setActionError((err as Error).message);
+    } finally {
+      setDeleting(null);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Notice kind="error">{error || meta.error || actionError}</Notice>
+      <Notice kind="success">{notice}</Notice>
+      <TableCard
+        title={`Flights${data ? ` (${data.length})` : ""}`}
+        onRefresh={load}
+        actions={
+          <button
+            onClick={() => setEditing("new")}
+            disabled={!meta.data}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> Add flight
+          </button>
+        }
+      >
+        {!data ? (
+          <Loading />
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-50/80 dark:bg-slate-900/60">
+              <tr>
+                <th className={th}>Flight</th>
+                <th className={th}>Route</th>
+                <th className={th}>Departure (UTC)</th>
+                <th className={th}>Aircraft</th>
+                <th className={th}>Seats</th>
+                <th className={th}>Fare</th>
+                <th className={th} />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
+              {data.map((f) => (
+                <tr key={f.flight_id} className={`hover:bg-blue-500/5 ${f.departed ? "opacity-60" : ""}`}>
+                  <td className={`${td} font-mono font-semibold`}>#ST-{f.flight_id}</td>
+                  <td className={`${td} font-mono font-bold tracking-wide`}>
+                    {f.origin_code} → {f.destination_code}
+                    <span className="block font-sans font-normal text-xs text-slate-500">{f.origin_city} – {f.destination_city}</span>
+                  </td>
+                  <td className={`${td} font-mono text-xs`}>
+                    {formatDateTime(f.departure_time)}
+                    {f.departed && <span className="block text-slate-500">departed</span>}
+                  </td>
+                  <td className={td}>{f.aircraft_model}</td>
+                  <td className={`${td} font-mono text-xs`}>
+                    {f.booked_seats} / {f.total_seats}
+                    <span className="block text-slate-500">{f.remaining_seats} left</span>
+                  </td>
+                  <td className={`${td} font-mono`}>{money(f.base_fare)}</td>
+                  <td className={`${td} text-right`}>
+                    <div className="inline-flex gap-1">
+                      <button onClick={() => setEditing(f)} disabled={!meta.data} aria-label={`Edit flight ${f.flight_id}`} className="w-8 h-8 rounded-lg flex items-center justify-center text-blue-600 hover:bg-blue-500/10 cursor-pointer">
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => remove(f)} disabled={deleting === f.flight_id} aria-label={`Delete flight ${f.flight_id}`} className="w-8 h-8 rounded-lg flex items-center justify-center text-red-600 hover:bg-red-500/10 cursor-pointer disabled:opacity-50">
+                        {deleting === f.flight_id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {data.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">No flights scheduled yet.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </TableCard>
+
+      {editing && meta.data && (
+        <FlightDialog
+          flight={editing === "new" ? null : editing}
+          meta={meta.data}
+          onClose={() => setEditing(null)}
+          onSaved={async (message) => {
+            setEditing(null);
+            setActionError("");
+            setNotice(message);
+            await load();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** DB DATETIME (sent as an RFC date in UTC) -> value for <input type="datetime-local"> */
+function toInputDateTime(value?: string) {
+  if (!value) return "";
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 16);
+}
+
+function FlightDialog({
+  flight,
+  meta,
+  onClose,
+  onSaved,
+}: {
+  flight: AdminFlight | null;
+  meta: Meta;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [form, setForm] = useState({
+    aircraft_id: String(flight?.aircraft_id ?? meta.aircraft[0]?.id ?? ""),
+    origin_code: flight?.origin_code ?? "",
+    destination_code: flight?.destination_code ?? "",
+    departure_time: toInputDateTime(flight?.departure_time),
+    arrival_time: toInputDateTime(flight?.arrival_time),
+    base_fare: flight ? String(Number(flight.base_fare)) : "",
+  });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    if (form.origin_code === form.destination_code) {
+      setError("Origin and destination must be different airports.");
+      return;
+    }
+    if (form.arrival_time <= form.departure_time) {
+      setError("Arrival time must be after the departure time.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiFetch(flight ? `/api/admin/flights/${flight.flight_id}` : "/api/admin/flights", {
+        method: flight ? "PUT" : "POST",
+        body: JSON.stringify({ ...form, aircraft_id: Number(form.aircraft_id), base_fare: Number(form.base_fare) }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "The flight could not be saved.");
+      onSaved(body.message);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  const label = "text-sm font-medium text-slate-700 dark:text-slate-300";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 dark:bg-black/60 backdrop-blur-md" role="dialog" aria-modal="true">
+      <form onSubmit={submit} className="w-full max-w-lg rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl shadow-2xl p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">{flight ? `Edit flight #ST-${flight.flight_id}` : "Add a new flight"}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600 cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <Notice kind="error">{error}</Notice>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="space-y-1.5">
+            <span className={label}>Origin</span>
+            <select className={inputClass} value={form.origin_code} onChange={set("origin_code")} required>
+              <option value="" disabled>Select…</option>
+              {meta.airports.map((a) => (
+                <option key={a.code} value={a.code}>{a.code} – {a.city}</option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className={label}>Destination</span>
+            <select className={inputClass} value={form.destination_code} onChange={set("destination_code")} required>
+              <option value="" disabled>Select…</option>
+              {meta.airports.map((a) => (
+                <option key={a.code} value={a.code}>{a.code} – {a.city}</option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className={label}>Departure (UTC)</span>
+            <input type="datetime-local" className={inputClass} value={form.departure_time} onChange={set("departure_time")} required />
+          </label>
+          <label className="space-y-1.5">
+            <span className={label}>Arrival (UTC)</span>
+            <input type="datetime-local" className={inputClass} value={form.arrival_time} onChange={set("arrival_time")} required />
+          </label>
+          <label className="space-y-1.5">
+            <span className={label}>Aircraft</span>
+            <select className={inputClass} value={form.aircraft_id} onChange={set("aircraft_id")} required>
+              {meta.aircraft.map((a) => (
+                <option key={a.id} value={a.id}>{a.model} ({a.capacity} seats)</option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className={label}>Base fare (USD)</span>
+            <input type="number" min="0.01" step="0.01" className={inputClass} value={form.base_fare} onChange={set("base_fare")} required />
+          </label>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+            Cancel
+          </button>
+          <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 cursor-pointer">
+            {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+            {flight ? "Save changes" : "Create flight"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/* =========================================================================
+   ALL BOOKINGS (FR-4.2) with admin cancellation
+========================================================================= */
+function BookingsTab() {
+  const { data, error, load } = useLoader<AdminBooking[]>("/api/admin/bookings");
+  const [filter, setFilter] = useState("");
+  const [busy, setBusy] = useState<number | null>(null);
+  const [notice, setNotice] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  const rows = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!data || !q) return data;
+    return data.filter((b) =>
+      [b.booking_id, b.seat_no, b.first_name, b.last_name, b.email, b.origin_code, b.destination_code, b.flight_id, b.status]
+        .join(" ")
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [data, filter]);
+
+  async function cancel(b: AdminBooking) {
+    if (!window.confirm(`Cancel booking #${b.booking_id} (seat ${b.seat_no}) for ${b.first_name} ${b.last_name}?`)) return;
+    setBusy(b.booking_id);
+    setNotice("");
+    setActionError("");
+    try {
+      const res = await postJson<{ message: string }>("/api/admin/cancel-booking", { booking_ids: [b.booking_id] });
+      setNotice(res.message);
+      await load();
+    } catch (err) {
+      setActionError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Notice kind="error">{error || actionError}</Notice>
+      <Notice kind="success">{notice}</Notice>
+      <TableCard
+        title={`Reservations${data ? ` (${data.length})` : ""}`}
+        onRefresh={load}
+        actions={
+          <input
+            placeholder="Filter by name, email, route, seat…"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            className={`${inputClass} h-9 w-56`}
+          />
+        }
+      >
+        {!rows ? (
+          <Loading />
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-50/80 dark:bg-slate-900/60">
+              <tr>
+                <th className={th}>Ref</th>
+                <th className={th}>Passenger</th>
+                <th className={th}>Flight</th>
+                <th className={th}>Seat</th>
+                <th className={th}>Departure (UTC)</th>
+                <th className={th}>Booked</th>
+                <th className={th}>Status</th>
+                <th className={th} />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
+              {rows.map((b) => (
+                <tr key={b.booking_id} className="hover:bg-blue-500/5">
+                  <td className={`${td} font-mono`}>#{b.booking_id}</td>
+                  <td className={td}>
+                    {b.first_name} {b.last_name}
+                    <span className="block text-xs text-slate-500">{b.email}</span>
+                  </td>
+                  <td className={`${td} font-mono`}>
+                    #ST-{b.flight_id} <span className="font-bold">{b.origin_code} → {b.destination_code}</span>
+                  </td>
+                  <td className={`${td} font-mono font-semibold`}>{b.seat_no}</td>
+                  <td className={`${td} font-mono text-xs`}>{formatDateTime(b.departure_time)}</td>
+                  <td className={`${td} font-mono text-xs`}>{formatDateTime(b.booking_date)}</td>
+                  <td className={td}><StatusPill status={b.status} departed={b.departed} /></td>
+                  <td className={`${td} text-right`}>
+                    {b.status === "CONFIRMED" && (
+                      <button
+                        onClick={() => cancel(b)}
+                        disabled={busy === b.booking_id}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-red-600 dark:text-red-400 border border-red-500/30 hover:bg-red-500/10 disabled:opacity-50 cursor-pointer"
+                      >
+                        {busy === b.booking_id && <Loader2 className="w-3 h-3 animate-spin" />} Cancel
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-500">No reservations match.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </TableCard>
+    </div>
+  );
+}
+
+/* =========================================================================
+   ROUTE RANKING (vw_RouteRanking, RANK() window function)
+========================================================================= */
+function RankingTab() {
+  const { data, error, load } = useLoader<RouteRank[]>("/api/admin/route-ranking");
+  const max = Math.max(1, ...(data ?? []).map((r) => r.seats_booked));
+  return (
+    <div className="space-y-4">
+      <Notice kind="error">{error}</Notice>
+      <TableCard title="Most popular routes" onRefresh={load}>
+        {!data ? (
+          <Loading />
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-50/80 dark:bg-slate-900/60">
+              <tr>
+                <th className={th}>Rank</th>
+                <th className={th}>Route</th>
+                <th className={th}>Flights</th>
+                <th className={th}>Seats booked</th>
+                <th className={th}>Revenue</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
+              {data.map((r) => (
+                <tr key={`${r.origin_code}-${r.destination_code}`} className="hover:bg-blue-500/5">
+                  <td className={`${td} font-mono font-bold text-blue-600 dark:text-blue-400`}>#{r.route_rank}</td>
+                  <td className={td}>
+                    <span className="font-mono font-bold tracking-wide">{r.origin_code} → {r.destination_code}</span>
+                    <span className="block text-xs text-slate-500">{r.origin_city} – {r.destination_city}</span>
+                  </td>
+                  <td className={`${td} font-mono`}>{r.flight_count}</td>
+                  <td className={`${td} font-mono`}>
+                    <div className="flex items-center gap-2">
+                      <div className="h-2 w-32 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div className="h-full bg-blue-600" style={{ width: `${(r.seats_booked / max) * 100}%` }} />
+                      </div>
+                      {r.seats_booked}
+                    </div>
+                  </td>
+                  <td className={`${td} font-mono`}>{money(r.revenue)}</td>
+                </tr>
+              ))}
+              {data.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-500">No routes yet.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </TableCard>
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        Computed in MySQL by the <span className="font-mono">vw_RouteRanking</span> view using{" "}
+        <span className="font-mono">RANK() OVER (ORDER BY COUNT(b.id) DESC)</span> over confirmed bookings.
+      </p>
+    </div>
+  );
+}
+
+/* =========================================================================
+   AUDIT LOG (Booking_Audit_Log, written by trg_AfterBookingUpdate)
+========================================================================= */
+function AuditTab() {
+  const { data, error, load } = useLoader<AuditEntry[]>("/api/admin/audit-log");
+  return (
+    <div className="space-y-4">
+      <Notice kind="error">{error}</Notice>
+      <TableCard title="Booking status changes" onRefresh={load}>
+        {!data ? (
+          <Loading />
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-50/80 dark:bg-slate-900/60">
+              <tr>
+                <th className={th}>When (UTC)</th>
+                <th className={th}>Booking</th>
+                <th className={th}>Passenger</th>
+                <th className={th}>Flight</th>
+                <th className={th}>Change</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
+              {data.map((a) => (
+                <tr key={a.id} className="hover:bg-blue-500/5">
+                  <td className={`${td} font-mono text-xs`}>{formatDateTime(a.changed_at)}</td>
+                  <td className={`${td} font-mono`}>#{a.booking_id} · {a.seat_no}</td>
+                  <td className={td}>{a.first_name} {a.last_name}</td>
+                  <td className={`${td} font-mono`}>#ST-{a.flight_id} {a.origin_code} → {a.destination_code}</td>
+                  <td className={`${td} font-mono text-xs`}>
+                    <StatusPill status={a.old_status} /> → <StatusPill status={a.new_status} />
+                  </td>
+                </tr>
+              ))}
+              {data.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-500">No status changes recorded yet.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </TableCard>
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        Rows are written by the <span className="font-mono">trg_AfterBookingUpdate</span> trigger, never by application code.
+      </p>
+    </div>
+  );
+}
