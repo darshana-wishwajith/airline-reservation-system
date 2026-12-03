@@ -1,5 +1,7 @@
 # ✈️ SkyTrust: Airline Flight & Seat Booking Engine
 
+![SkyTrust: Every seat, booked exactly once. Flight and seat booking engine built with React, Flask, MySQL and Docker](docs/thumbnail/thumbnail.png)
+
 [![CI/CD Deployment](https://github.com/darshana-wishwajith/airline-reservation-system/actions/workflows/docker-build.yml/badge.svg)](https://github.com/darshana-wishwajith/airline-reservation-system/actions)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.0-000000?style=flat&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
