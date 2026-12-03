@@ -1,6 +1,7 @@
-import { useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Moon, Plane, ShieldCheck, Sun } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Lock, Moon, ShieldCheck, Sun } from "lucide-react";
+import { BrandLockup } from "@/components/brand/Logo";
 import { useTheme } from "@/components/ui/theme-provider";
 import { GOOGLE_CLIENT_ID, postJson, type AuthUser } from "@/lib/auth";
 
@@ -23,13 +24,20 @@ export function AuthLayout({
   subtitle,
   children,
   footer,
+  variant = "passenger",
 }: {
   title: string;
   subtitle?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  variant?: "passenger" | "admin";
 }) {
   const { isDark, toggleTheme } = useIsDark();
+  const admin = variant === "admin";
+
+  useEffect(() => {
+    document.title = `${title} · SkyTrust ${admin ? "Admin" : "Airlines"}`;
+  }, [title, admin]);
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#F8FAFC] dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200 selection:bg-blue-500/20 selection:text-blue-600">
@@ -44,27 +52,24 @@ export function AuthLayout({
       {/* Header */}
       <header className="relative z-10 w-full border-b border-slate-200/80 bg-white/70 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0B0F19]/70">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <a href="/" className="group flex items-center gap-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-600/10 text-blue-600 shadow-sm shadow-blue-500/10 transition-all duration-300 group-hover:bg-blue-600 group-hover:text-white dark:bg-blue-500/15 dark:text-blue-400">
-              <Plane className="h-5 w-5 -rotate-45 transition-transform duration-300 group-hover:scale-110" />
-            </div>
-            <div className="flex flex-col">
-              <span className="flex items-center gap-1.5 text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-                SkyTrust
-                <span className="rounded bg-blue-100 px-1.5 py-0.5 text-xs font-semibold tracking-wider text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
-                  AIRLINES
-                </span>
+          <BrandLockup
+            tag={admin ? "Admin console" : "Airlines"}
+            tagClassName={admin ? "text-amber-600 dark:text-amber-400" : undefined}
+          />
+          <div className="flex items-center gap-3">
+            {admin && (
+              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                <Lock className="h-3 w-3" /> Staff only
               </span>
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Airline Reservation System</span>
-            </div>
-          </a>
-          <button
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-slate-600" />}
-          </button>
+            )}
+            <button
+              onClick={toggleTheme}
+              aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-slate-600" />}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -75,6 +80,7 @@ export function AuthLayout({
             {/* Specular top-edge sheen */}
             <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent dark:via-slate-400/30" />
 
+            {admin && <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-400 via-orange-500 to-amber-400" />}
             <div className="mb-6">
               <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{title}</h1>
               {subtitle && <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
@@ -86,7 +92,7 @@ export function AuthLayout({
 
           <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-slate-500">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-            Secured with encrypted sessions and verified email
+            {admin ? "Restricted area · sign-in attempts are rate-limited" : "Secured with encrypted sessions and verified email"}
           </p>
         </div>
       </main>

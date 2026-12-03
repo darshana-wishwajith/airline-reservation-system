@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  BarChart3,
-  ClipboardList,
-  History,
+  DollarSign,
+  Gauge,
   Loader2,
   Pencil,
   PlaneTakeoff,
   Plus,
   RefreshCw,
+  Ticket,
   Trash2,
   X,
 } from "lucide-react";
-import { AppShell, FullPageSpinner, GlassCard, formatDateTime, money, useRequireUser } from "@/components/AppShell";
+import { AppShell, FullPageSpinner, GlassCard, PageHeader, formatDateTime, money, useRequireUser } from "@/components/AppShell";
 import { Notice, inputClass } from "@/components/auth/AuthLayout";
 import { apiFetch, postJson } from "@/lib/auth";
 
@@ -81,14 +81,20 @@ interface Meta {
   aircraft: { id: number; model: string; capacity: number }[];
 }
 
-type Tab = "flights" | "bookings" | "ranking" | "audit";
+type View = "overview" | "flights" | "bookings" | "ranking" | "audit";
 
-const TABS: { key: Tab; label: string; Icon: typeof PlaneTakeoff }[] = [
-  { key: "flights", label: "Flight schedule", Icon: PlaneTakeoff },
-  { key: "bookings", label: "All bookings", Icon: ClipboardList },
-  { key: "ranking", label: "Route ranking", Icon: BarChart3 },
-  { key: "audit", label: "Audit log", Icon: History },
-];
+const VIEWS: Record<View, { title: string; eyebrow: string; description: string }> = {
+  overview: { title: "Overview", eyebrow: "Operations", description: "Live schedule, load and revenue at a glance." },
+  flights: { title: "Flight schedule", eyebrow: "Operations", description: "Create, reschedule and remove flights. Flights with bookings can't be deleted." },
+  bookings: { title: "Reservations", eyebrow: "Operations", description: "Every seat booked on SkyTrust, with administrator cancellation." },
+  ranking: { title: "Route ranking", eyebrow: "Insights", description: "Routes ranked by confirmed seats, computed in MySQL." },
+  audit: { title: "Audit log", eyebrow: "Insights", description: "Booking status changes recorded by the database trigger." },
+};
+
+function viewFromUrl(): View {
+  const v = new URLSearchParams(window.location.search).get("view") as View | null;
+  return v && v in VIEWS ? v : "overview";
+}
 
 /** GET a JSON admin endpoint, throwing the API's error message. */
 async function getJson<T>(path: string): Promise<T> {
@@ -102,42 +108,150 @@ async function getJson<T>(path: string): Promise<T> {
    PAGE
 ========================================================================= */
 export default function AdminPage() {
-  const user = useRequireUser({ admin: true });
-  const [tab, setTab] = useState<Tab>("flights");
+  const user = useRequireUser({ role: "admin" });
+  const [view, setView] = useState<View>(viewFromUrl);
+
+  // Back/forward between console sections without reloading
+  useEffect(() => {
+    const onPop = () => setView(viewFromUrl());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const go = useCallback((href: string) => {
+    if (!href.startsWith("/admin")) return false;
+    window.history.pushState(null, "", href);
+    setView(viewFromUrl());
+    window.scrollTo({ top: 0 });
+    return true;
+  }, []);
 
   if (!user) return <FullPageSpinner />;
+  const meta = VIEWS[view];
 
   return (
-    <AppShell subtitle="Administrator Back-Office" active="admin">
-      <div className="mb-6">
-        <p className="text-xs font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1">Admin portal</p>
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Operations control</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage the flight schedule, review every reservation and monitor booking activity.</p>
-      </div>
-
-      <div className="flex flex-wrap gap-2 mb-6" role="tablist">
-        {TABS.map(({ key, label, Icon }) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold border transition-colors cursor-pointer ${
-              tab === key
-                ? "bg-blue-600 border-blue-600 text-white shadow-sm shadow-blue-500/25"
-                : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-            }`}
-          >
-            <Icon className="w-4 h-4" /> {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "flights" && <FlightsTab />}
-      {tab === "bookings" && <BookingsTab />}
-      {tab === "ranking" && <RankingTab />}
-      {tab === "audit" && <AuditTab />}
+    <AppShell portal="admin" active={view} title={meta.title} onNavigate={go}>
+      <PageHeader eyebrow={meta.eyebrow} title={meta.title} description={meta.description} />
+      {view === "overview" && <OverviewView onOpen={(v) => go(`/admin?view=${v}`)} />}
+      {view === "flights" && <FlightsTab />}
+      {view === "bookings" && <BookingsTab />}
+      {view === "ranking" && <RankingTab />}
+      {view === "audit" && <AuditTab />}
     </AppShell>
+  );
+}
+
+/* =========================================================================
+   OVERVIEW: KPIs derived from the live admin endpoints
+========================================================================= */
+function OverviewView({ onOpen }: { onOpen: (v: View) => void }) {
+  const flights = useLoader<AdminFlight[]>("/api/admin/flights");
+  const bookings = useLoader<AdminBooking[]>("/api/admin/bookings");
+  const ranking = useLoader<RouteRank[]>("/api/admin/route-ranking");
+
+  const stats = useMemo(() => {
+    if (!flights.data || !bookings.data) return null;
+    const upcoming = flights.data.filter((f) => !f.departed);
+    const seats = upcoming.reduce((n, f) => n + f.total_seats, 0);
+    const booked = upcoming.reduce((n, f) => n + f.booked_seats, 0);
+    const confirmed = bookings.data.filter((b) => b.status === "CONFIRMED");
+    return {
+      upcoming,
+      loadFactor: seats ? Math.round((booked / seats) * 100) : 0,
+      confirmed: confirmed.length,
+      cancelled: bookings.data.length - confirmed.length,
+      revenue: confirmed.reduce((n, b) => n + Number(b.base_fare), 0),
+    };
+  }, [flights.data, bookings.data]);
+
+  const error = flights.error || bookings.error || ranking.error;
+  const nextFlights = (stats?.upcoming ?? [])
+    .slice()
+    .sort((a, b) => new Date(a.departure_time).getTime() - new Date(b.departure_time).getTime())
+    .slice(0, 5);
+
+  return (
+    <div className="space-y-6">
+      <Notice kind="error">{error}</Notice>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Kpi Icon={PlaneTakeoff} label="Upcoming flights" value={stats ? String(stats.upcoming.length) : "–"} />
+        <Kpi Icon={Gauge} label="Avg. load factor" value={stats ? `${stats.loadFactor}%` : "–"} hint="Booked ÷ capacity, upcoming flights" />
+        <Kpi Icon={Ticket} label="Confirmed seats" value={stats ? String(stats.confirmed) : "–"} hint={stats ? `${stats.cancelled} cancelled` : undefined} />
+        <Kpi Icon={DollarSign} label="Booked revenue" value={stats ? money(stats.revenue) : "–"} hint="Base fares, confirmed seats" />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <GlassCard className="lg:col-span-3 overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800">
+            <h3 className="font-semibold">Next departures</h3>
+            <button onClick={() => onOpen("flights")} className="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">Manage schedule</button>
+          </div>
+          {!stats ? (
+            <Loading />
+          ) : nextFlights.length === 0 ? (
+            <div className="px-5 py-10 text-center text-sm text-slate-500">
+              No upcoming flights.{" "}
+              <button onClick={() => onOpen("flights")} className="font-semibold text-blue-600 hover:underline cursor-pointer">Add one</button>
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-200/80 dark:divide-slate-800">
+              {nextFlights.map((f) => {
+                const pct = f.total_seats ? Math.round((f.booked_seats / f.total_seats) * 100) : 0;
+                return (
+                  <li key={f.flight_id} className="flex items-center gap-4 px-5 py-3">
+                    <div className="w-32">
+                      <p className="font-mono text-sm font-bold">{f.origin_code} → {f.destination_code}</p>
+                      <p className="font-mono text-[11px] text-slate-500">#ST-{f.flight_id}</p>
+                    </div>
+                    <p className="flex-1 font-mono text-xs text-slate-600 dark:text-slate-400">{formatDateTime(f.departure_time)}</p>
+                    <div className="hidden sm:flex items-center gap-2 w-36">
+                      <div className="h-1.5 flex-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div className={`h-full ${pct >= 85 ? "bg-amber-500" : "bg-blue-600"}`} style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-500 w-9 text-right">{pct}%</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </GlassCard>
+
+        <GlassCard className="lg:col-span-2 overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800">
+            <h3 className="font-semibold">Top routes</h3>
+            <button onClick={() => onOpen("ranking")} className="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">Full ranking</button>
+          </div>
+          {!ranking.data ? (
+            <Loading />
+          ) : (
+            <ol className="divide-y divide-slate-200/80 dark:divide-slate-800">
+              {ranking.data.slice(0, 5).map((r) => (
+                <li key={`${r.origin_code}-${r.destination_code}`} className="flex items-center gap-3 px-5 py-3">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600/10 font-mono text-xs font-bold text-blue-600 dark:text-blue-400">{r.route_rank}</span>
+                  <span className="flex-1 font-mono text-sm font-bold">{r.origin_code} → {r.destination_code}</span>
+                  <span className="font-mono text-xs text-slate-500">{r.seats_booked} seats</span>
+                </li>
+              ))}
+              {ranking.data.length === 0 && <li className="px-5 py-10 text-center text-sm text-slate-500">No routes yet.</li>}
+            </ol>
+          )}
+        </GlassCard>
+      </div>
+    </div>
+  );
+}
+
+function Kpi({ Icon, label, value, hint }: { Icon: typeof PlaneTakeoff; label: string; value: string; hint?: string }) {
+  return (
+    <GlassCard className="p-4 sm:p-5">
+      <div className="flex items-center justify-between mb-3">
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
+        <Icon className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+      </div>
+      <p className="text-2xl font-bold font-mono tracking-tight">{value}</p>
+      {hint && <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{hint}</p>}
+    </GlassCard>
   );
 }
 

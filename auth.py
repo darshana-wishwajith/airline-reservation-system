@@ -487,6 +487,24 @@ def resend_verification():
 @limiter.limit("10 per minute; 50 per hour")
 @limiter.limit("5 per minute; 20 per hour", key_func=email_key)
 def login():
+    return _password_login(admin_portal=False)
+
+
+@auth_bp.route("/auth/admin/login", methods=["POST"])
+@limiter.limit("5 per minute; 20 per hour")
+@limiter.limit("5 per minute; 20 per hour", key_func=email_key)
+def admin_login():
+    """Separate sign-in for staff: only ADMIN accounts get a session here."""
+    return _password_login(admin_portal=True)
+
+
+ADMIN_ACCOUNT_ERROR = {
+    "error": "This is an administrator account. Please sign in through the admin console.",
+    "code": "admin_account",
+}
+
+
+def _password_login(admin_portal):
     data = _json()
     email = _clean_email(data.get("email"))
     password = data.get("password")
@@ -500,9 +518,16 @@ def login():
         user = _fetch_user(cursor, email=email)
         stored_hash = user["password_hash"] if user and user["password_hash"] else _DUMMY_HASH
         password_ok = check_password_hash(stored_hash, password)
+        is_admin = bool(user) and user.get("role") == "ADMIN"
 
-        if not user or not user["password_hash"] or not password_ok:
-            return jsonify({"error": "Incorrect email or password.", "code": "invalid_credentials"}), 401
+        # The admin door gives the same answer for a wrong password and for a
+        # passenger account, so it never reveals which emails belong to staff.
+        if not user or not user["password_hash"] or not password_ok or (admin_portal and not is_admin):
+            message = "Incorrect administrator credentials." if admin_portal else "Incorrect email or password."
+            return jsonify({"error": message, "code": "invalid_credentials"}), 401
+
+        if is_admin and not admin_portal:
+            return jsonify(ADMIN_ACCOUNT_ERROR), 403
 
         if not user["email_verified"]:
             return jsonify({
@@ -577,6 +602,9 @@ def google_login():
             user = _fetch_user(cursor, user_id=user_id)
 
         conn.commit()
+        if user.get("role") == "ADMIN":
+            # Staff accounts only sign in through the admin console (password)
+            return jsonify(ADMIN_ACCOUNT_ERROR), 403
         return _login_response(user, message=f"Welcome, {user['first_name']}!")
     except Error:
         conn.rollback()

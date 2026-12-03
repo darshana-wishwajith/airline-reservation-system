@@ -1,30 +1,63 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { KeyRound, ShieldCheck, UserRound } from "lucide-react";
-import { AppShell, FullPageSpinner, GlassCard, formatDateTime, useRequireUser } from "@/components/AppShell";
+import { AppShell, FullPageSpinner, GlassCard, PageHeader, useRequireUser } from "@/components/AppShell";
 import { Field, Notice, PasswordField, SubmitButton } from "@/components/auth/AuthLayout";
 import { postJson, useAuth, type AuthUser } from "@/lib/auth";
 
 /** Passenger profile: Update personal details (CRUD "U") and change password. */
 export default function ProfilePage() {
-  const user = useRequireUser();
+  const user = useRequireUser({ role: "any" });
   if (!user) return <FullPageSpinner />;
+  const admin = !!user.is_admin;
 
   return (
-    <AppShell subtitle="Passenger Profile" active="profile">
-      <div className="mb-8">
-        <p className="text-xs font-mono uppercase tracking-wider text-blue-600 dark:text-blue-400 mb-1">Account</p>
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Profile & security</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-          Signed in as <span className="font-mono">{user.email}</span>
-          {user.created_at && <> · member since {formatDateTime(user.created_at)}</>}
-        </p>
-      </div>
+    <AppShell portal={admin ? "admin" : "passenger"} active="profile" title={admin ? "My account" : "Profile & security"}>
+      <PageHeader
+        eyebrow="Account"
+        title={admin ? "My account" : "Profile & security"}
+        description={
+          <>
+            Signed in as <span className="font-mono">{user.email}</span>
+            {user.created_at && <> · member since {formatDate(user.created_at)}</>}
+          </>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <DetailsForm user={user} />
+        {admin ? <AdminAccountCard user={user} /> : <DetailsForm user={user} />}
         <PasswordForm user={user} />
       </div>
     </AppShell>
+  );
+}
+
+function formatDate(value: string) {
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? value : d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function AdminAccountCard({ user }: { user: AuthUser }) {
+  const rows: [string, string][] = [
+    ["Name", `${user.first_name} ${user.last_name}`],
+    ["Email", user.email],
+    ["Role", "Administrator"],
+    ["Signed in via", "Admin console (email + password)"],
+  ];
+  return (
+    <GlassCard className="p-6">
+      <h2 className="flex items-center gap-2 text-lg font-semibold mb-1">
+        <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400" /> Staff account
+      </h2>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">Administrator roles are granted in the database by another administrator.</p>
+      <dl className="divide-y divide-slate-200/80 dark:divide-slate-800">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-4 py-2.5 text-sm">
+            <dt className="text-slate-500 dark:text-slate-400">{k}</dt>
+            <dd className="font-medium text-right">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </GlassCard>
   );
 }
 
