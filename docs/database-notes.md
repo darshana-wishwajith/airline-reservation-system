@@ -92,7 +92,7 @@ erDiagram
                          timestamp created_at }
 ```
 
-`Refund_Policy` has no foreign keys: `RefundPercent()` looks up the row for the time left before departure. The Workbench export `database/ER Diagram.png` predates the pricing and wallet tables; regenerate it with *Database → Reverse Engineer* on the local database.
+`Refund_Policy` has no foreign keys: `RefundPercent()` looks up the row for the time left before departure. The Workbench export `database/ER Diagram.png` (model `ER_Diagram_v2.mwb`) shows the same nine tables.
 
 ## 2. Normalization to 3NF
 
