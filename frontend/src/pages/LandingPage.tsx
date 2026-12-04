@@ -23,6 +23,7 @@ import { useTheme } from "@/components/ui/theme-provider";
 import { Input } from "@/components/ui/input";
 import { BrandLockup } from "@/components/brand/Logo";
 import SiteFooter from "@/components/SiteFooter";
+import { useDocumentTitle, useGo } from "@/lib/navigation";
 
 export interface FlightSummary {
   flight_id: number;
@@ -468,6 +469,8 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
    MAIN LANDING PAGE COMPONENT
 ========================================================================= */
 export default function LandingPage() {
+  useDocumentTitle("SkyTrust Airlines · Flight Reservations");
+  const go = useGo();
   const { theme, setTheme } = useTheme();
 
   // Search HUD State
@@ -554,7 +557,7 @@ export default function LandingPage() {
     const originCode = parseCode(origin);
     const destCode = parseCode(destination);
     const targetUrl = `/flights?origin=${encodeURIComponent(originCode)}&destination=${encodeURIComponent(destCode)}&date=${encodeURIComponent(departureDate)}`;
-    window.location.href = targetUrl;
+    go(targetUrl);
   };
 
   return (

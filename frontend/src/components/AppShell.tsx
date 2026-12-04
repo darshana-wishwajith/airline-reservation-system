@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   BarChart3,
   ClipboardList,
@@ -21,6 +21,7 @@ import { BrandLockup } from "@/components/brand/Logo";
 import { useSignOut } from "@/components/SignOutDialog";
 import { useIsDark } from "@/components/auth/AuthLayout";
 import { useAuth, type AuthUser } from "@/lib/auth";
+import { useGo } from "@/lib/navigation";
 
 export type Portal = "passenger" | "admin";
 
@@ -78,14 +79,11 @@ export function AppShell({
   portal,
   active,
   title,
-  onNavigate,
   children,
 }: {
   portal: Portal;
   active: string;
   title: string;
-  /** Return true to handle a sidebar link in-page (no full reload). */
-  onNavigate?: (href: string) => boolean;
   children: ReactNode;
 }) {
   const { user } = useAuth();
@@ -104,10 +102,6 @@ export function AppShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
 
-  const follow = (href: string) => (e: MouseEvent) => {
-    setDrawerOpen(false);
-    if (onNavigate?.(href)) e.preventDefault();
-  };
 
   const signOutFlow = useSignOut(isAdmin ? "/admin/login" : "/");
   function signOut() {
@@ -145,7 +139,7 @@ export function AppShell({
                   <li key={key}>
                     <a
                       href={href}
-                      onClick={follow(href)}
+                      onClick={() => setDrawerOpen(false)}
                       aria-current={current ? "page" : undefined}
                       className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                         current
@@ -300,21 +294,22 @@ export function FullPageSpinner() {
  * - "admin" pages reject passengers; "passenger" pages send staff to the admin console
  */
 export function useRequireUser(options: { role?: "passenger" | "admin" | "any" } = {}): AuthUser | null {
-  const { user, loading } = useAuth();
+  const { user, loading, signingOut } = useAuth();
+  const go = useGo();
   const role = options.role ?? "passenger";
   const allowed = !!user && (role === "any" || (role === "admin" ? !!user.is_admin : !user.is_admin));
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || signingOut) return;
     const here = encodeURIComponent(window.location.pathname + window.location.search);
     if (!user) {
-      window.location.assign(role === "admin" ? `/admin/login?redirect=${here}` : `/login?redirect=${here}`);
+      go(role === "admin" ? `/admin/login?redirect=${here}` : `/login?redirect=${here}`, { replace: true });
     } else if (role === "admin" && !user.is_admin) {
-      window.location.assign("/dashboard");
+      go("/dashboard", { replace: true });
     } else if (role === "passenger" && user.is_admin) {
-      window.location.assign("/admin");
+      go("/admin", { replace: true });
     }
-  }, [loading, user, role]);
+  }, [loading, signingOut, user, role, go]);
 
   return loading || !allowed ? null : user;
 }

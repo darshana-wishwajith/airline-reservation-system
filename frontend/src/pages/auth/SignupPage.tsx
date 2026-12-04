@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   AuthLayout,
   Divider,
@@ -10,7 +10,7 @@ import {
   linkClass,
 } from "@/components/auth/AuthLayout";
 import { GOOGLE_CLIENT_ID, postJson, useAuth } from "@/lib/auth";
-import { goAfterLogin } from "./LoginPage";
+import { useLeaveWhenSignedIn } from "./LoginPage";
 import VerifyEmailStep from "./VerifyEmailStep";
 
 function passwordProblem(pw: string) {
@@ -20,7 +20,7 @@ function passwordProblem(pw: string) {
 }
 
 export default function SignupPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { setUser } = useAuth();
   const [form, setForm] = useState({
     first_name: "",
     last_name: "",
@@ -34,9 +34,7 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!authLoading && user) goAfterLogin(user);
-  }, [authLoading, user]);
+  useLeaveWhenSignedIn();
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -69,7 +67,7 @@ export default function SignupPage() {
   if (verifyEmail) {
     return (
       <AuthLayout title="Check your email" subtitle="Enter the code to activate your account.">
-        <VerifyEmailStep email={verifyEmail} onVerified={goAfterLogin} />
+        <VerifyEmailStep email={verifyEmail} onVerified={setUser} />
       </AuthLayout>
     );
   }
@@ -90,7 +88,7 @@ export default function SignupPage() {
       }
     >
       <div className="space-y-5">
-        <GoogleSignInButton text="signup_with" onSuccess={goAfterLogin} onError={setError} />
+        <GoogleSignInButton text="signup_with" onSuccess={setUser} onError={setError} />
         {GOOGLE_CLIENT_ID && <Divider label="or sign up with email" />}
 
         <form onSubmit={submit} className="space-y-4">

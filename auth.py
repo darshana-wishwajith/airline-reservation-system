@@ -544,16 +544,15 @@ def _password_login(admin_portal):
         conn.close()
 
 
-@auth_bp.route("/auth/google", methods=["POST"])
-@limiter.limit("10 per minute")
-def google_login():
+def _verify_google_credential():
+    """Checks the Google ID token in the request. Returns (info, None) or (None, error response)."""
     client_id = os.environ.get("GOOGLE_CLIENT_ID")
     if not client_id:
-        return jsonify({"error": "Google sign-in is not configured on the server."}), 503
+        return None, (jsonify({"error": "Google sign-in is not configured on the server."}), 503)
 
     credential = _json().get("credential")
     if not credential:
-        return jsonify({"error": "Missing Google credential."}), 400
+        return None, (jsonify({"error": "Missing Google credential."}), 400)
 
     try:
         from google.auth.transport import requests as google_requests
@@ -561,10 +560,19 @@ def google_login():
 
         info = id_token.verify_oauth2_token(credential, google_requests.Request(), client_id)
     except ValueError:
-        return jsonify({"error": "Google sign-in failed. Please try again."}), 401
+        return None, (jsonify({"error": "Google sign-in failed. Please try again."}), 401)
 
     if not info.get("email_verified"):
-        return jsonify({"error": "Your Google account email is not verified."}), 401
+        return None, (jsonify({"error": "Your Google account email is not verified."}), 401)
+    return info, None
+
+
+@auth_bp.route("/auth/google", methods=["POST"])
+@limiter.limit("10 per minute")
+def google_login():
+    info, failure = _verify_google_credential()
+    if failure:
+        return failure
 
     google_sub = info["sub"]
     email = _clean_email(info.get("email"))
@@ -603,12 +611,57 @@ def google_login():
 
         conn.commit()
         if user.get("role") == "ADMIN":
-            # Staff accounts only sign in through the admin console (password)
+            # Staff accounts only sign in through the admin console
             return jsonify(ADMIN_ACCOUNT_ERROR), 403
         return _login_response(user, message=f"Welcome, {user['first_name']}!")
     except Error:
         conn.rollback()
         return _server_error("google")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@auth_bp.route("/auth/admin/google", methods=["POST"])
+@limiter.limit("5 per minute; 20 per hour")
+def admin_google_login():
+    """Google sign-in for the admin console.
+
+    Never creates an account: the Google identity must already belong to an
+    ADMIN (by linked Google ID, or by the same verified email, which is then
+    linked). Any other Google account gets the same generic refusal.
+    """
+    info, failure = _verify_google_credential()
+    if failure:
+        return failure
+
+    google_sub = info["sub"]
+    email = _clean_email(info.get("email"))
+    refusal = jsonify({
+        "error": "This Google account does not have administrator access.",
+        "code": "invalid_credentials",
+    }), 401
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        conn.start_transaction()
+        user = _fetch_user(cursor, google_sub=google_sub)
+        if not user:
+            existing = _fetch_user(cursor, email=email)
+            if existing and existing.get("role") == "ADMIN" and existing["email_verified"] and not existing.get("google_sub"):
+                cursor.execute("UPDATE Passenger SET google_sub = %s WHERE id = %s", (google_sub, existing["id"]))
+                user = _fetch_user(cursor, user_id=existing["id"])
+
+        if not user or user.get("role") != "ADMIN":
+            conn.rollback()
+            return refusal
+
+        conn.commit()
+        return _login_response(user, message=f"Welcome, {user['first_name']}!")
+    except Error:
+        conn.rollback()
+        return _server_error("admin google")
     finally:
         cursor.close()
         conn.close()

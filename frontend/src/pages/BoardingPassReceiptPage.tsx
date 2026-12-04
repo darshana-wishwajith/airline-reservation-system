@@ -23,6 +23,7 @@ import { useTheme } from "@/components/ui/theme-provider";
 import { BrandLockup } from "@/components/brand/Logo";
 import SiteFooter from "@/components/SiteFooter";
 import AuthMenu from "@/components/auth/AuthMenu";
+import { useDocumentTitle, useGo } from "@/lib/navigation";
 
 /* =========================================================================
    TYPE DEFINITIONS & CONTRACTS
@@ -770,6 +771,8 @@ function flightIdFromUrl(): number | null {
 }
 
 export default function BoardingPassReceiptPage() {
+  useDocumentTitle("Boarding pass · SkyTrust Airlines");
+  const go = useGo();
   const flightId = useMemo(() => flightIdFromUrl(), []);
   const [data, setData] = useState<BoardingPassPayload | null>(null);
   const [error, setError] = useState<string | null>(flightId ? null : "No flight was selected.");
@@ -783,7 +786,7 @@ export default function BoardingPassReceiptPage() {
         const json = await res.json().catch(() => ({}));
         if (!isMounted) return;
         if (res.status === 401) {
-          window.location.assign(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
+          go(`/login?redirect=${encodeURIComponent(window.location.pathname)}`, { replace: true });
         } else if (res.status === 404) {
           setError("You have no confirmed seats on this flight. Cancelled bookings don't have a boarding pass.");
         } else if (!res.ok || !json?.data) {
@@ -802,7 +805,7 @@ export default function BoardingPassReceiptPage() {
     return () => {
       isMounted = false;
     };
-  }, [flightId]);
+  }, [flightId, go]);
 
   if (data) return <BoardingPassView initialData={data} />;
 

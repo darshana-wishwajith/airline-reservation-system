@@ -14,6 +14,8 @@ import {
 import { AppShell, FullPageSpinner, GlassCard, PageHeader, formatDateTime, money, useRequireUser } from "@/components/AppShell";
 import { Notice, inputClass } from "@/components/auth/AuthLayout";
 import { apiFetch, postJson } from "@/lib/auth";
+import { useGo } from "@/lib/navigation";
+import { useRouterState } from "@tanstack/react-router";
 import { FormSelect } from "@/components/ui/form-select";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 
@@ -102,8 +104,8 @@ const VIEWS: Record<View, { title: string; eyebrow: string; description: string 
   audit: { title: "Audit log", eyebrow: "Insights", description: "Every change to a booking's status, newest first." },
 };
 
-function viewFromUrl(): View {
-  const v = new URLSearchParams(window.location.search).get("view") as View | null;
+function viewFromSearch(search: string): View {
+  const v = new URLSearchParams(search).get("view") as View | null;
   return v && v in VIEWS ? v : "overview";
 }
 
@@ -120,28 +122,21 @@ async function getJson<T>(path: string): Promise<T> {
 ========================================================================= */
 export default function AdminPage() {
   const user = useRequireUser({ role: "admin" });
-  const [view, setView] = useState<View>(viewFromUrl);
+  // The section lives in ?view=, read from the router so sidebar links,
+  // back and forward all switch sections without reloading the page.
+  const search = useRouterState({ select: (s) => s.location.searchStr });
+  const view = viewFromSearch(search);
+  const go = useGo();
 
-  // Back/forward between console sections without reloading
   useEffect(() => {
-    const onPop = () => setView(viewFromUrl());
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
-
-  const go = useCallback((href: string) => {
-    if (!href.startsWith("/admin")) return false;
-    window.history.pushState(null, "", href);
-    setView(viewFromUrl());
     window.scrollTo({ top: 0 });
-    return true;
-  }, []);
+  }, [view]);
 
   if (!user) return <FullPageSpinner />;
   const meta = VIEWS[view];
 
   return (
-    <AppShell portal="admin" active={view} title={meta.title} onNavigate={go}>
+    <AppShell portal="admin" active={view} title={meta.title}>
       <PageHeader eyebrow={meta.eyebrow} title={meta.title} description={meta.description} />
       {view === "overview" && <OverviewView onOpen={(v) => go(`/admin?view=${v}`)} />}
       {view === "flights" && <FlightsTab />}
