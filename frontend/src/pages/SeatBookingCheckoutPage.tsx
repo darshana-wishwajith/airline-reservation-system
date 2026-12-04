@@ -24,12 +24,14 @@ import {
   Crown,
   Briefcase,
   Search,
+  Wallet,
 } from "lucide-react";
 import { useTheme } from "@/components/ui/theme-provider";
 import { Input } from "@/components/ui/input";
 import { BrandLockup } from "@/components/brand/Logo";
 import SiteFooter from "@/components/SiteFooter";
 import { useDocumentTitle, useGo } from "@/lib/navigation";
+import { downloadTicketPdf } from "@/lib/ticket";
 
 /* =========================================================================
    TYPE DEFINITIONS & DATA CONTRACTS
@@ -117,9 +119,32 @@ const CABIN_CLASSES: Record<CabinClassType, CabinClassConfig> = {
 
 function getSeatCabinClass(seatCoord: string): CabinClassConfig {
   const row = parseInt(seatCoord.replace(/[A-Z]/g, ""), 10);
-  if (row <= 2) return CABIN_CLASSES.first;
-  if (row <= 7) return CABIN_CLASSES.business;
+  if (row <= CABIN_CLASSES.first.rowRange[1]) return CABIN_CLASSES.first;
+  if (row <= CABIN_CLASSES.business.rowRange[1]) return CABIN_CLASSES.business;
   return CABIN_CLASSES.economy;
+}
+
+/* Prices come from the database (Cabin_Class + fees) with the flight, so the
+   checkout shows exactly what create-booking will charge and store. */
+export interface ApiPricing {
+  cabins: { code: string; first_row: number; last_row: number; surcharge: number }[];
+  service_fee: number;
+  free_baggage_kg: number;
+  max_baggage_kg: number;
+}
+
+const PRICING = { serviceFee: 35, freeBaggageKg: 20, maxBaggageKg: 50, excessRatePerKg: 15 };
+
+function applyPricing(pricing?: ApiPricing) {
+  if (!pricing) return;
+  const keys: Record<string, CabinClassType> = { FIRST: "first", BUSINESS: "business", ECONOMY: "economy" };
+  for (const c of pricing.cabins) {
+    const key = keys[c.code];
+    if (key) CABIN_CLASSES[key].surcharge = Number(c.surcharge);
+  }
+  PRICING.serviceFee = Number(pricing.service_fee);
+  PRICING.freeBaggageKg = Number(pricing.free_baggage_kg);
+  PRICING.maxBaggageKg = Number(pricing.max_baggage_kg);
 }
 
 /* =========================================================================
@@ -133,6 +158,7 @@ function formatTimeOnly(isoString?: string): string {
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
+      timeZone: "UTC",
     }).format(d);
   } catch {
     return "--:--";
@@ -148,6 +174,7 @@ function formatDateOnly(isoString?: string): string {
       month: "short",
       day: "numeric",
       year: "numeric",
+      timeZone: "UTC",
     }).format(d);
   } catch {
     return "---, --- --";
@@ -224,7 +251,8 @@ export default function SeatBookingCheckoutPage() {
         } else if ((data as ApiFlight).departed) {
           setError("This flight has already departed and can no longer be booked.");
         } else {
-          const f = data as ApiFlight;
+          const f = data as ApiFlight & { pricing?: ApiPricing };
+          applyPricing(f.pricing);
           setFlight({
             ...f,
             flight_number: f.flight_number || `ST-${f.flight_id}`,
@@ -270,6 +298,7 @@ export default function SeatBookingCheckoutPage() {
 ========================================================================= */
 function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail }) {
   const go = useGo();
+  const [pdfBusy, setPdfBusy] = useState(false);
   const { theme, setTheme } = useTheme();
 
   // Flight & Seat Selection State
@@ -281,8 +310,8 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
   const [seatBaggage, setSeatBaggage] = useState<Record<string, number>>({});
   const [activeBaggageSeat, setActiveBaggageSeat] = useState<string | null>(null);
   const [isBaggageModalOpen, setIsBaggageModalOpen] = useState<boolean>(false);
-  const freeAllowance = 20; // 20kg complimentary per ticket
-  const excessRatePerKg = 15; // $15 per excess kg
+  const freeAllowance = PRICING.freeBaggageKg; // complimentary per seat
+  const excessRatePerKg = PRICING.excessRatePerKg; // per excess kg (CalculateBaggageFee)
 
   // Concurrency Conflict & Error Notice State
   const [collisionWarning, setCollisionWarning] = useState<string | null>(null);
@@ -320,6 +349,8 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
       seatFare: number;
     }>;
     totalClassUpgradeFee: number;
+    walletUsed: number;
+    cardCharged: number;
     paymentInfo: {
       method: string;
       transactionId: string;
@@ -329,7 +360,10 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
   } | null>(null);
 
   // Passenger Contact Details: always the signed-in passenger
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, reload: reloadUser } = useAuth();
+  const walletBalance = user?.wallet_balance ?? 0;
+  // Spend wallet credit first by default whenever there is some
+  const [payWithWallet, setPayWithWallet] = useState(true);
   const passenger: PassengerProfile = {
     id: user?.id,
     first_name: user?.first_name ?? "",
@@ -425,7 +459,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
   };
 
   // Pricing Calculations (Airfare + Cabin Class Upgrades + Aviation Infrastructure + Individual Seat Baggage)
-  const aviationSecurityFeePerSeat = 35.0;
+  const aviationSecurityFeePerSeat = PRICING.serviceFee;
   const seatCount = selectedSeats.length;
   const subtotalBaseFare = seatCount * flight.base_fare;
 
@@ -485,6 +519,9 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
   // Grand total including base fare + cabin tier surcharges + airport taxes + baggage fees
   const totalBookingAmount =
     subtotalBaseFare + totalClassUpgradeFee + totalAviationFee + totalExcessBaggageFee;
+  const walletApplied = payWithWallet ? Math.min(walletBalance, totalBookingAmount) : 0;
+  const cardDue = Math.max(0, Math.round((totalBookingAmount - walletApplied) * 100) / 100);
+  const walletCoversAll = walletApplied > 0 && cardDue === 0;
 
   // 6. Simulated Card Payment Gateway & Multi-Seat Booking Transaction
   const handleOpenPaymentModal = () => {
@@ -506,8 +543,15 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     const cardLast4 = cardDetails.number.replace(/\s+/g, "").slice(-4) || "4242";
     const paymentTimestamp = new Date().toISOString();
 
+    const walletPart = payWithWallet ? Math.min(walletBalance, totalBookingAmount) : 0;
+    const cardPart = Math.round((totalBookingAmount - walletPart) * 100) / 100;
     const paymentInfo = {
-      method: `Card (•••• ${cardLast4})`,
+      method:
+        walletPart > 0 && cardPart <= 0
+          ? "SkyTrust Wallet"
+          : walletPart > 0
+            ? `Wallet + Card (•••• ${cardLast4})`
+            : `Card (•••• ${cardLast4})`,
       transactionId: txnId,
       cardLast4,
       timestamp: paymentTimestamp,
@@ -532,6 +576,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         total_baggage_fee: totalExcessBaggageFee,
         total_amount: totalBookingAmount,
         payment: paymentInfo,
+        use_wallet: walletPart > 0,
       };
 
       const response = await apiFetch("/api/create-booking", {
@@ -601,15 +646,20 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
       setBookingConfirmation({
         reference: confirmationRef,
         seats: selectedSeats,
-        totalPaid: totalBookingAmount,
+        // The server prices every seat from the database; show what it charged
+        totalPaid: typeof result?.data?.total_paid === "number" ? result.data.total_paid : totalBookingAmount,
         flight,
         passenger,
         seatBaggageBreakdown,
         totalBaggageFee: totalExcessBaggageFee,
         seatClassBreakdown,
         totalClassUpgradeFee,
+        walletUsed: Number(result?.data?.wallet_used ?? 0),
+        cardCharged: Number(result?.data?.card_charged ?? result?.data?.total_paid ?? totalBookingAmount),
         paymentInfo,
       });
+      // Wallet balance changed on the server
+      if (walletPart > 0) reloadUser();
 
       setIsPaymentModalOpen(false);
     } catch {
@@ -648,13 +698,13 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
 
             <AuthMenu />
 
-            {/* Change Flight CTA */}
+            {/* Secondary: the page's primary action is "Proceed to payment" */}
             <a
               href="/flights"
-              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white rounded-lg px-3.5 py-2 text-xs font-semibold transition-all shadow-sm shadow-blue-500/20"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Change Flight</span>
+              <span>Change flight</span>
             </a>
           </div>
         </div>
@@ -784,13 +834,13 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 <div className="flex items-center gap-1.5">
                   <div className="w-4 h-4 rounded border border-amber-400/80 bg-amber-100 dark:bg-amber-950/60" />
                   <span className="text-slate-700 dark:text-slate-300 font-medium">
-                    First (+$350)
+                    First (+${CABIN_CLASSES.first.surcharge})
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <div className="w-4 h-4 rounded border border-blue-400/80 bg-blue-100 dark:bg-blue-950/60" />
                   <span className="text-slate-700 dark:text-slate-300 font-medium">
-                    Business (+$150)
+                    Business (+${CABIN_CLASSES.business.surcharge})
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -824,7 +874,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                     <span>First Class</span>
                   </div>
                   <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
-                    +$350.00
+                    +${CABIN_CLASSES.first.surcharge.toFixed(2)}
                   </span>
                 </div>
                 <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
@@ -843,7 +893,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                     <span>Business</span>
                   </div>
                   <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200">
-                    +$150.00
+                    +${CABIN_CLASSES.business.surcharge.toFixed(2)}
                   </span>
                 </div>
                 <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
@@ -920,7 +970,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                             <Crown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                             <span>First Class Private Suites • Rows 1–2</span>
                             <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-200/80 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200">
-                              +$350.00
+                              +${CABIN_CLASSES.first.surcharge.toFixed(2)}
                             </span>
                           </div>
                           <div className="text-[10px] text-amber-700/80 dark:text-amber-400/80 font-medium">
@@ -945,7 +995,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                               <Briefcase className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                               <span>Business Class • Rows 3–7</span>
                               <span className="text-[10px] px-1.5 py-0.2 rounded bg-blue-200/80 dark:bg-blue-900/80 text-blue-900 dark:text-blue-200">
-                                +$150.00
+                                +${CABIN_CLASSES.business.surcharge.toFixed(2)}
                               </span>
                             </div>
                             <div className="text-[10px] text-blue-700/80 dark:text-blue-400/80 font-medium">
@@ -1539,11 +1589,11 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                     <span className="flex items-center gap-1.5">
                       <Crown className="w-3.5 h-3.5 text-amber-500" />
                       <span>
-                        First Class Suite Upgrade (+$350.00 × {firstClassSeats.length})
+                        First Class upgrade (+${CABIN_CLASSES.first.surcharge.toFixed(2)} × {firstClassSeats.length})
                       </span>
                     </span>
                     <span className="font-mono font-bold">
-                      +${(firstClassSeats.length * 350).toFixed(2)}
+                      +${(firstClassSeats.length * CABIN_CLASSES.first.surcharge).toFixed(2)}
                     </span>
                   </div>
                 )}
@@ -1554,11 +1604,11 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                     <span className="flex items-center gap-1.5">
                       <Briefcase className="w-3.5 h-3.5 text-blue-500" />
                       <span>
-                        Business Class Upgrade (+$150.00 × {businessClassSeats.length})
+                        Business Class upgrade (+${CABIN_CLASSES.business.surcharge.toFixed(2)} × {businessClassSeats.length})
                       </span>
                     </span>
                     <span className="font-mono font-bold">
-                      +${(businessClassSeats.length * 150).toFixed(2)}
+                      +${(businessClassSeats.length * CABIN_CLASSES.business.surcharge).toFixed(2)}
                     </span>
                   </div>
                 )}
@@ -1580,7 +1630,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
 
                 {/* Aviation Security & Infrastructure */}
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-                  <span>Aviation Security & Facility Fee ($35.00 × {seatCount || 1})</span>
+                  <span>Airport & security fee (${aviationSecurityFeePerSeat.toFixed(2)} × {seatCount || 1})</span>
                   <span className="font-mono font-bold text-slate-900 dark:text-white">
                     ${totalAviationFee.toFixed(2)}
                   </span>
@@ -1618,10 +1668,10 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 <div className="pt-3 mt-2 border-t border-slate-200 dark:border-slate-700 flex items-baseline justify-between">
                   <div>
                     <span className="text-sm font-bold text-slate-900 dark:text-white">
-                      Estimated Total
+                      Total
                     </span>
                     <p className="text-[10px] text-slate-400">
-                      Estimate incl. cabin upgrades, taxes, fees & baggage. Your booking records the base fare per seat.
+                      Fare, cabin upgrades, fees and baggage. This is the amount saved with your booking.
                     </p>
                   </div>
                   <div className="text-right">
@@ -1786,9 +1836,15 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                     <span className="font-mono text-lg font-black text-emerald-600 dark:text-emerald-400">
                       ${bookingConfirmation.totalPaid.toFixed(2)}
                     </span>
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold block">
-                      Paid
-                    </span>
+                    {bookingConfirmation.walletUsed > 0 ? (
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono block">
+                        Wallet ${bookingConfirmation.walletUsed.toFixed(2)} · Card ${bookingConfirmation.cardCharged.toFixed(2)}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold block">
+                        Paid
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1806,13 +1862,25 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
 
               <button
                 type="button"
-                onClick={() => {
-                  window.print();
+                disabled={pdfBusy}
+                onClick={async () => {
+                  // Same PDF as the boarding pass page, built from the saved booking
+                  setPdfBusy(true);
+                  try {
+                    const res = await apiFetch(`/api/view-ticket/${bookingConfirmation.flight.flight_id}`);
+                    const json = await res.json();
+                    if (!res.ok || !json?.data) throw new Error();
+                    await downloadTicketPdf({ ...json.data, base_fare: Number(json.data.base_fare) });
+                  } catch {
+                    go(`/ticket/${bookingConfirmation.flight.flight_id}`);
+                  } finally {
+                    setPdfBusy(false);
+                  }
                 }}
-                className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 h-11 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 h-11 rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
               >
-                <Download className="w-4 h-4" />
-                <span>Print confirmation</span>
+                {pdfBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                <span>Download PDF</span>
               </button>
             </div>
           </div>
@@ -1837,10 +1905,10 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white leading-tight">
-                    Card Payment
+                    {walletCoversAll ? "Pay with wallet" : "Payment"}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Demo payment. No card is charged.
+                    {walletCoversAll ? "Your wallet credit covers this booking." : "Demo payment. No card is charged."}
                   </p>
                 </div>
               </div>
@@ -1892,8 +1960,44 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               )}
 
-              {/* Card Form */}
-              <div className="space-y-4">
+              {/* Wallet credit (refunds from cancelled seats) */}
+              {walletBalance > 0 && (
+                <label className="flex items-start gap-3 p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={payWithWallet}
+                    onChange={(e) => setPayWithWallet(e.target.checked)}
+                    disabled={isProcessingPayment}
+                    className="mt-0.5 h-4 w-4 accent-emerald-600"
+                  />
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+                      <Wallet className="w-4 h-4" /> Use wallet balance
+                    </span>
+                    <span className="block text-xs text-emerald-900/80 dark:text-emerald-200/80 mt-0.5">
+                      ${walletBalance.toFixed(2)} available from refunds
+                      {payWithWallet && walletApplied < walletBalance
+                        ? ` · $${(walletBalance - walletApplied).toFixed(2)} stays in your wallet`
+                        : ""}
+                    </span>
+                  </span>
+                  {payWithWallet && (
+                    <span className="font-mono text-sm font-bold text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
+                      &minus;${walletApplied.toFixed(2)}
+                    </span>
+                  )}
+                </label>
+              )}
+
+              {walletApplied > 0 && (
+                <div className="flex items-center justify-between px-1 text-sm">
+                  <span className="text-slate-600 dark:text-slate-400">{walletCoversAll ? "Left to pay" : "Left to pay by card"}</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">${cardDue.toFixed(2)}</span>
+                </div>
+              )}
+
+              {/* Card Form (not needed when the wallet pays in full) */}
+              <div className={`space-y-4 ${walletCoversAll ? "hidden" : ""}`}>
                 {/* Card Number */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -2021,8 +2125,12 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                     </>
                   ) : (
                     <>
-                      <Lock className="w-4 h-4" />
-                      <span>Pay ${totalBookingAmount.toFixed(2)}</span>
+                      {walletCoversAll ? <Wallet className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                      <span>
+                        {walletCoversAll
+                          ? `Pay $${walletApplied.toFixed(2)} from wallet`
+                          : `Pay $${cardDue.toFixed(2)}${walletApplied > 0 ? " by card" : ""}`}
+                      </span>
                     </>
                   )}
                 </button>

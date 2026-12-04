@@ -14,6 +14,7 @@ import {
   Sun,
   Ticket,
   UserRound,
+  Wallet,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -40,6 +41,7 @@ const NAV: Record<Portal, { section: string; items: NavItem[] }[]> = {
         { key: "overview", label: "Overview", href: "/dashboard", Icon: LayoutDashboard },
         { key: "trips", label: "My trips", href: "/trips", Icon: Ticket },
         { key: "book", label: "Book a flight", href: "/flights", Icon: Search },
+        { key: "wallet", label: "Wallet", href: "/wallet", Icon: Wallet },
       ],
     },
     {

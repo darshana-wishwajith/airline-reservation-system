@@ -61,6 +61,9 @@ interface AdminBooking {
   destination_code: string;
   departure_time: string;
   base_fare: number | string;
+  cabin_code?: string | null;
+  baggage_kg?: number | string | null;
+  total_price?: number | string | null;
   departed: boolean;
 }
 
@@ -166,7 +169,7 @@ function OverviewView({ onOpen }: { onOpen: (v: View) => void }) {
       loadFactor: seats ? Math.round((booked / seats) * 100) : 0,
       confirmed: confirmed.length,
       cancelled: bookings.data.length - confirmed.length,
-      revenue: confirmed.reduce((n, b) => n + Number(b.base_fare), 0),
+      revenue: confirmed.reduce((n, b) => n + Number(b.total_price ?? b.base_fare), 0),
     };
   }, [flights.data, bookings.data]);
 
@@ -593,7 +596,7 @@ function BookingsTab() {
   }, [data, filter]);
 
   async function cancel(b: AdminBooking) {
-    if (!window.confirm(`Cancel booking #${b.booking_id} (seat ${b.seat_no}) for ${b.first_name} ${b.last_name}?`)) return;
+    if (!window.confirm(`Cancel booking #${b.booking_id} (seat ${b.seat_no}) for ${b.first_name} ${b.last_name}?\n\nThe seat is released and the passenger gets a 100% refund (${money(b.total_price ?? 0)}) to their SkyTrust Wallet.`)) return;
     setBusy(b.booking_id);
     setNotice("");
     setActionError("");
@@ -634,6 +637,7 @@ function BookingsTab() {
                 <th className={th}>Passenger</th>
                 <th className={th}>Flight</th>
                 <th className={th}>Seat</th>
+                <th className={th}>Paid</th>
                 <th className={th}>Departure (UTC)</th>
                 <th className={th}>Booked</th>
                 <th className={th}>Status</th>
@@ -651,7 +655,14 @@ function BookingsTab() {
                   <td className={`${td} font-mono`}>
                     #ST-{b.flight_id} <span className="font-bold">{b.origin_code} → {b.destination_code}</span>
                   </td>
-                  <td className={`${td} font-mono font-semibold`}>{b.seat_no}</td>
+                  <td className={`${td} font-mono font-semibold`}>
+                    {b.seat_no}
+                    {b.cabin_code && <span className="block text-[11px] font-sans font-medium capitalize text-slate-500">{b.cabin_code.toLowerCase()}</span>}
+                  </td>
+                  <td className={`${td} font-mono`}>
+                    {money(b.total_price ?? b.base_fare)}
+                    {b.baggage_kg != null && <span className="block text-[11px] text-slate-500">{Number(b.baggage_kg)} kg bag</span>}
+                  </td>
                   <td className={`${td} font-mono text-xs`}>{formatDateTime(b.departure_time)}</td>
                   <td className={`${td} font-mono text-xs`}>{formatDateTime(b.booking_date)}</td>
                   <td className={td}><StatusPill status={b.status} departed={b.departed} /></td>
@@ -670,7 +681,7 @@ function BookingsTab() {
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-500">No reservations match.</td>
+                  <td colSpan={9} className="px-4 py-10 text-center text-sm text-slate-500">No reservations match.</td>
                 </tr>
               )}
             </tbody>

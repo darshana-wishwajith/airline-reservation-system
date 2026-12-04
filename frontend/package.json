@@ -18,7 +18,9 @@
     "@tanstack/react-router": "^1.170.36",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.3.0",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.45.0",
+    "qrcode": "^1.5.4",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "shadcn": "^4.21.0",
@@ -28,6 +30,7 @@
   "devDependencies": {
     "@tanstack/router-plugin": "^1.168.38",
     "@types/node": "^24.13.3",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",

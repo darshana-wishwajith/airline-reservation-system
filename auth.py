@@ -291,6 +291,7 @@ def _public_user(user):
         "profile_complete": bool(user.get("passport") and user.get("mobile")),
         "role": user.get("role") or "PASSENGER",
         "is_admin": user.get("role") == "ADMIN",
+        "wallet_balance": float(user.get("wallet_balance") or 0),
     }
 
 

@@ -18,6 +18,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TripsRouteImport } from './routes/trips'
+import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as BookFlight_idRouteImport } from './routes/book.$flight_id'
@@ -68,6 +69,11 @@ const TripsRoute = TripsRouteImport.update({
   path: '/trips',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WalletRoute = WalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/admin/',
   path: '/admin/',
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof ProfileRoute
   '/signup': typeof SignupRoute
   '/trips': typeof TripsRoute
+  '/wallet': typeof WalletRoute
   '/admin/login': typeof AdminLoginRoute
   '/book/$flight_id': typeof BookFlight_idRoute
   '/ticket/$flight_id': typeof TicketFlight_idRoute
@@ -114,6 +121,7 @@ export interface FileRoutesByTo {
   '/profile': typeof ProfileRoute
   '/signup': typeof SignupRoute
   '/trips': typeof TripsRoute
+  '/wallet': typeof WalletRoute
   '/admin/login': typeof AdminLoginRoute
   '/book/$flight_id': typeof BookFlight_idRoute
   '/ticket/$flight_id': typeof TicketFlight_idRoute
@@ -130,6 +138,7 @@ export interface FileRoutesById {
   '/profile': typeof ProfileRoute
   '/signup': typeof SignupRoute
   '/trips': typeof TripsRoute
+  '/wallet': typeof WalletRoute
   '/admin/login': typeof AdminLoginRoute
   '/book/$flight_id': typeof BookFlight_idRoute
   '/ticket/$flight_id': typeof TicketFlight_idRoute
@@ -147,6 +156,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/signup'
     | '/trips'
+    | '/wallet'
     | '/admin/login'
     | '/book/$flight_id'
     | '/ticket/$flight_id'
@@ -162,6 +172,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/signup'
     | '/trips'
+    | '/wallet'
     | '/admin/login'
     | '/book/$flight_id'
     | '/ticket/$flight_id'
@@ -177,6 +188,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/signup'
     | '/trips'
+    | '/wallet'
     | '/admin/login'
     | '/book/$flight_id'
     | '/ticket/$flight_id'
@@ -193,6 +205,7 @@ export interface RootRouteChildren {
   ProfileRoute: typeof ProfileRoute
   SignupRoute: typeof SignupRoute
   TripsRoute: typeof TripsRoute
+  WalletRoute: typeof WalletRoute
   AdminLoginRoute: typeof AdminLoginRoute
   BookFlight_idRoute: typeof BookFlight_idRoute
   TicketFlight_idRoute: typeof TicketFlight_idRoute
@@ -264,6 +277,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TripsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/wallet': {
+      id: '/wallet'
+      path: '/wallet'
+      fullPath: '/wallet'
+      preLoaderRoute: typeof WalletRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/': {
       id: '/admin/'
       path: '/admin'
@@ -305,6 +325,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProfileRoute: ProfileRoute,
   SignupRoute: SignupRoute,
   TripsRoute: TripsRoute,
+  WalletRoute: WalletRoute,
   AdminLoginRoute: AdminLoginRoute,
   BookFlight_idRoute: BookFlight_idRoute,
   TicketFlight_idRoute: TicketFlight_idRoute,
