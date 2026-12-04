@@ -8,6 +8,7 @@ import {
   Plus,
   RefreshCw,
   Ticket,
+  TicketX,
   Trash2,
   X,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import { useGo } from "@/lib/navigation";
 import { useRouterState } from "@tanstack/react-router";
 import { FormSelect } from "@/components/ui/form-select";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
+import { ConfirmDetail, ConfirmDialog } from "@/components/ConfirmDialog";
 
 function FormField({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
   return (
@@ -336,20 +338,31 @@ function FlightsTab() {
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
   const [deleting, setDeleting] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<AdminFlight | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [dialogError, setDialogError] = useState("");
+
+  function askRemove(f: AdminFlight) {
+    setDialogError("");
+    setConfirmDelete(f);
+    setDeleteOpen(true);
+  }
 
   async function remove(f: AdminFlight) {
-    if (!window.confirm(`Delete flight #${f.flight_id} (${f.origin_code} → ${f.destination_code})? This cannot be undone.`)) return;
     setDeleting(f.flight_id);
     setNotice("");
     setActionError("");
+    setDialogError("");
     try {
       const res = await apiFetch(`/api/admin/flights/${f.flight_id}`, { method: "DELETE" });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "The flight could not be deleted.");
+      setDeleteOpen(false);
       setNotice(body.message);
       await load();
     } catch (err) {
-      setActionError((err as Error).message);
+      // Keep the dialog open so the reason (e.g. flight has bookings) is shown in context
+      setDialogError((err as Error).message);
     } finally {
       setDeleting(null);
     }
@@ -410,7 +423,7 @@ function FlightsTab() {
                       <button onClick={() => setEditing(f)} disabled={!meta.data} aria-label={`Edit flight ${f.flight_id}`} className="w-8 h-8 rounded-lg flex items-center justify-center text-blue-600 hover:bg-blue-500/10 cursor-pointer">
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button onClick={() => remove(f)} disabled={deleting === f.flight_id} aria-label={`Delete flight ${f.flight_id}`} className="w-8 h-8 rounded-lg flex items-center justify-center text-red-600 hover:bg-red-500/10 cursor-pointer disabled:opacity-50">
+                      <button onClick={() => askRemove(f)} disabled={deleting === f.flight_id} aria-label={`Delete flight ${f.flight_id}`} className="w-8 h-8 rounded-lg flex items-center justify-center text-red-600 hover:bg-red-500/10 cursor-pointer disabled:opacity-50">
                         {deleting === f.flight_id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                       </button>
                     </div>
@@ -440,6 +453,41 @@ function FlightsTab() {
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={deleteOpen}
+        Icon={Trash2}
+        title={confirmDelete ? `Delete flight #ST-${confirmDelete.flight_id}?` : "Delete flight?"}
+        description="The flight is removed from the schedule. This can't be undone."
+        confirmLabel="Delete flight"
+        busyLabel="Deleting…"
+        cancelLabel="Keep flight"
+        busy={!!confirmDelete && deleting === confirmDelete.flight_id}
+        error={dialogError}
+        onConfirm={() => confirmDelete && remove(confirmDelete)}
+        onClose={() => setDeleteOpen(false)}
+      >
+        {confirmDelete && (
+          <dl className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 px-4 py-2 divide-y divide-slate-200/80 dark:divide-slate-800">
+            <ConfirmDetail label="Route">
+              <span className="font-mono font-bold">{confirmDelete.origin_code} → {confirmDelete.destination_code}</span>
+              <span className="block text-xs font-normal text-slate-500">{confirmDelete.origin_city} to {confirmDelete.destination_city}</span>
+            </ConfirmDetail>
+            <ConfirmDetail label="Departure (UTC)">
+              <span className="font-mono text-xs">{formatDateTime(confirmDelete.departure_time)}</span>
+            </ConfirmDetail>
+            <ConfirmDetail label="Aircraft">{confirmDelete.aircraft_model}</ConfirmDetail>
+            <ConfirmDetail label="Seats booked">
+              <span className="font-mono">{confirmDelete.booked_seats} / {confirmDelete.total_seats}</span>
+            </ConfirmDetail>
+          </dl>
+        )}
+        {confirmDelete && confirmDelete.booked_seats > 0 && !dialogError && (
+          <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
+            This flight has bookings, so the database will refuse to delete it. Cancel its reservations first.
+          </p>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }
@@ -595,17 +643,28 @@ function BookingsTab() {
     );
   }, [data, filter]);
 
+  const [confirmCancel, setConfirmCancel] = useState<AdminBooking | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [dialogError, setDialogError] = useState("");
+
+  function askCancel(b: AdminBooking) {
+    setDialogError("");
+    setConfirmCancel(b);
+    setCancelOpen(true);
+  }
+
   async function cancel(b: AdminBooking) {
-    if (!window.confirm(`Cancel booking #${b.booking_id} (seat ${b.seat_no}) for ${b.first_name} ${b.last_name}?\n\nThe seat is released and the passenger gets a 100% refund (${money(b.total_price ?? 0)}) to their SkyTrust Wallet.`)) return;
     setBusy(b.booking_id);
     setNotice("");
     setActionError("");
+    setDialogError("");
     try {
       const res = await postJson<{ message: string }>("/api/admin/cancel-booking", { booking_ids: [b.booking_id] });
+      setCancelOpen(false);
       setNotice(res.message);
       await load();
     } catch (err) {
-      setActionError((err as Error).message);
+      setDialogError((err as Error).message);
     } finally {
       setBusy(null);
     }
@@ -669,7 +728,7 @@ function BookingsTab() {
                   <td className={`${td} text-right`}>
                     {b.status === "CONFIRMED" && (
                       <button
-                        onClick={() => cancel(b)}
+                        onClick={() => askCancel(b)}
                         disabled={busy === b.booking_id}
                         className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-red-600 dark:text-red-400 border border-red-500/30 hover:bg-red-500/10 disabled:opacity-50 cursor-pointer"
                       >
@@ -688,6 +747,49 @@ function BookingsTab() {
           </table>
         )}
       </TableCard>
+
+      <ConfirmDialog
+        open={cancelOpen}
+        Icon={TicketX}
+        title={confirmCancel ? `Cancel booking #${confirmCancel.booking_id}?` : "Cancel booking?"}
+        description="The seat is released for other passengers straight away. This can't be undone."
+        confirmLabel="Cancel booking"
+        busyLabel="Cancelling…"
+        cancelLabel="Keep booking"
+        busy={!!confirmCancel && busy === confirmCancel.booking_id}
+        error={dialogError}
+        onConfirm={() => confirmCancel && cancel(confirmCancel)}
+        onClose={() => setCancelOpen(false)}
+      >
+        {confirmCancel && (
+          <>
+            <dl className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 px-4 py-2 divide-y divide-slate-200/80 dark:divide-slate-800">
+              <ConfirmDetail label="Passenger">
+                {confirmCancel.first_name} {confirmCancel.last_name}
+                <span className="block text-xs font-normal text-slate-500">{confirmCancel.email}</span>
+              </ConfirmDetail>
+              <ConfirmDetail label="Flight">
+                <span className="font-mono">#ST-{confirmCancel.flight_id} <span className="font-bold">{confirmCancel.origin_code} → {confirmCancel.destination_code}</span></span>
+              </ConfirmDetail>
+              <ConfirmDetail label="Seat">
+                <span className="font-mono">{confirmCancel.seat_no}</span>
+                {confirmCancel.cabin_code && <span className="capitalize text-slate-500 font-normal"> · {confirmCancel.cabin_code.toLowerCase()}</span>}
+              </ConfirmDetail>
+              <ConfirmDetail label="Departure (UTC)">
+                <span className="font-mono text-xs">{formatDateTime(confirmCancel.departure_time)}</span>
+              </ConfirmDetail>
+            </dl>
+            <div className="mt-3 flex items-baseline justify-between gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3">
+              <span className="text-sm text-emerald-900 dark:text-emerald-200">
+                <span className="font-semibold">100% refund</span> to the passenger's SkyTrust Wallet
+              </span>
+              <span className="font-mono text-lg font-bold text-emerald-800 dark:text-emerald-300">
+                {money(confirmCancel.total_price ?? confirmCancel.base_fare)}
+              </span>
+            </div>
+          </>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }
