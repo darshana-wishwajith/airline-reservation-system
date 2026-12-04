@@ -204,10 +204,13 @@ export function GoogleSignInButton({
   onSuccess,
   onError,
   text = "continue_with",
+  endpoint = "/api/auth/google",
 }: {
   onSuccess: (user: AuthUser) => void;
   onError: (message: string) => void;
   text?: "signin_with" | "signup_with" | "continue_with";
+  /** Passenger sign-in by default; the admin console uses /api/auth/admin/google. */
+  endpoint?: string;
 }) {
   const { isDark } = useIsDark();
   if (!GOOGLE_CLIENT_ID) return null;
@@ -221,7 +224,7 @@ export function GoogleSignInButton({
         theme={isDark ? "filled_black" : "outline"}
         onSuccess={async (response) => {
           try {
-            const data = await postJson<{ user: AuthUser }>("/api/auth/google", { credential: response.credential });
+            const data = await postJson<{ user: AuthUser }>(endpoint, { credential: response.credential });
             onSuccess(data.user);
           } catch (e) {
             onError((e as Error).message);

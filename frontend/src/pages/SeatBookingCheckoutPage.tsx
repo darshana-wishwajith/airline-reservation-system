@@ -29,6 +29,7 @@ import { useTheme } from "@/components/ui/theme-provider";
 import { Input } from "@/components/ui/input";
 import { BrandLockup } from "@/components/brand/Logo";
 import SiteFooter from "@/components/SiteFooter";
+import { useDocumentTitle, useGo } from "@/lib/navigation";
 
 /* =========================================================================
    TYPE DEFINITIONS & DATA CONTRACTS
@@ -201,6 +202,7 @@ function flightIdFromUrl(): number | null {
 }
 
 export default function SeatBookingCheckoutPage() {
+  useDocumentTitle("Choose seats · SkyTrust Airlines");
   const flightId = useMemo(() => flightIdFromUrl(), []);
   const [flight, setFlight] = useState<FlightDetail | null>(null);
   const [error, setError] = useState<string | null>(
@@ -267,6 +269,7 @@ export default function SeatBookingCheckoutPage() {
    MAIN CABIN SEAT SELECTOR & CHECKOUT COMPONENT
 ========================================================================= */
 function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail }) {
+  const go = useGo();
   const { theme, setTheme } = useTheme();
 
   // Flight & Seat Selection State
@@ -352,11 +355,11 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     if (authLoading) return;
     const here = encodeURIComponent(window.location.pathname + window.location.search);
     if (!user) {
-      window.location.assign(`/login?redirect=${here}`);
+      go(`/login?redirect=${here}`, { replace: true });
     } else if (!user.profile_complete) {
-      window.location.assign(`/complete-profile?redirect=${here}`);
+      go(`/complete-profile?redirect=${here}`, { replace: true });
     }
-  }, [authLoading, user]);
+  }, [authLoading, user, go]);
 
   // 3. Seat Matrix Configuration (3-3 layout, rows sized to the aircraft's capacity)
   const leftColumns = ["A", "B", "C"];
@@ -541,7 +544,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         const peek = await response.clone().json().catch(() => ({}));
         if (peek.code === "profile_incomplete") {
           const here = encodeURIComponent(window.location.pathname + window.location.search);
-          window.location.assign(`/complete-profile?redirect=${here}`);
+          go(`/complete-profile?redirect=${here}`);
           return;
         }
       }
@@ -1664,7 +1667,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-slate-950/60 animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+          <div className="relative w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
             {/* Modal Header */}
             <div className="text-center space-y-2">
               <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center mx-auto shadow-sm shadow-emerald-500/20">
@@ -1825,7 +1828,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-slate-950/70 animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-2xl animate-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/60 dark:bg-slate-900/60">
               <div className="flex items-center gap-3">
@@ -2045,9 +2048,14 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-slate-950/60 animate-in fade-in duration-200"
+          aria-labelledby="baggage-modal-title"
+          onClick={(e) => e.target === e.currentTarget && setIsBaggageModalOpen(false)}
+          onKeyDown={(e) => e.key === "Escape" && setIsBaggageModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-md bg-slate-950/60 animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 animate-in zoom-in-95 duration-200">
+          {/* Capped at the viewport height: header and footer stay put, the middle scrolls */}
+          <div className="relative flex w-full max-w-lg max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] flex-col overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="shrink-0 px-5 pt-5 pb-4 sm:px-7 sm:pt-6 border-b border-slate-100 dark:border-slate-800">
             {/* Close Button */}
             <button
               onClick={() => setIsBaggageModalOpen(false)}
@@ -2062,15 +2070,18 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
               <div className="w-11 h-11 rounded-2xl bg-blue-100 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400">
                 <Luggage className="w-5 h-5" />
               </div>
-              <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Baggage Surcharge Calculator
+              <div className="pr-8">
+                <h3 id="baggage-modal-title" className="text-lg font-bold text-slate-900 dark:text-white">
+                  Baggage allowance
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Individual per-seat weight estimator with 20kg complimentary allowance
+                  20 kg per seat is included. Extra weight is ${excessRatePerKg} per kg.
                 </p>
               </div>
             </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 space-y-5">
 
             {/* If multiple seats, allow selecting which seat to configure in modal */}
             {selectedSeats.length > 1 && (
@@ -2234,20 +2245,21 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed bg-blue-50/50 dark:bg-blue-950/20 p-3 rounded-xl border border-blue-100 dark:border-blue-900/40">
-                💡 Every reserved seat includes 20kg complimentary baggage. Weight can be adjusted individually per seat or copied across all passengers. Excess weight is billed at $15 USD per kilogram.
-              </div>
+            </div>
+            </div>
 
-              {/* Modal CTA Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsBaggageModalOpen(false)}
-                  className="px-5 py-2.5 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all shadow-sm shadow-blue-500/25 cursor-pointer"
-                >
-                  Confirm & Apply to Reservation
-                </button>
-              </div>
+            <div className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 sm:px-7 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Baggage total{" "}
+                <span className="font-mono font-bold text-slate-900 dark:text-white">${totalExcessBaggageFee.toFixed(2)}</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsBaggageModalOpen(false)}
+                className="px-5 py-2.5 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all shadow-sm shadow-blue-500/25 cursor-pointer"
+              >
+                Apply to booking
+              </button>
             </div>
           </div>
         </div>

@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/select";
 import { BrandLockup } from "@/components/brand/Logo";
 import SiteFooter from "@/components/SiteFooter";
+import { useDocumentTitle, useGo } from "@/lib/navigation";
 
 // Sort label mappings for Shadcn Select display
 const SORT_LABELS: Record<string, string> = {
@@ -471,6 +472,8 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
    MAIN FLIGHT DISCOVERY & SEARCH RESULTS COMPONENT (/flights)
 ========================================================================= */
 export default function FlightDiscoveryPage() {
+  useDocumentTitle("Search flights · SkyTrust Airlines");
+  const go = useGo();
   const { theme, setTheme } = useTheme();
 
   // Helper to safely extract initial query parameter values
@@ -1097,7 +1100,7 @@ export default function FlightDiscoveryPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          window.location.href = `/book/${flight.flight_id}`;
+                          go(`/book/${flight.flight_id}`);
                         }}
                         className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-sm shadow-blue-500/25 transition-all cursor-pointer"
                       >
@@ -1252,7 +1255,7 @@ export default function FlightDiscoveryPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          window.location.href = `/book/${flight.flight_id}`;
+                          go(`/book/${flight.flight_id}`);
                         }}
                         className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-sm shadow-blue-500/25 transition-all cursor-pointer whitespace-nowrap"
                       >

@@ -10,6 +10,7 @@ import {
   linkClass,
 } from "@/components/auth/AuthLayout";
 import { GOOGLE_CLIENT_ID, postJson, safeRedirect, useAuth, type AuthUser } from "@/lib/auth";
+import { useGo } from "@/lib/navigation";
 import VerifyEmailStep from "./VerifyEmailStep";
 
 const ADMIN_HINT = "__admin_account__";
@@ -18,30 +19,33 @@ function redirectTarget() {
   return safeRedirect(new URLSearchParams(window.location.search).get("redirect"), "/dashboard");
 }
 
-/** After any successful sign-in: finish the profile first if passport/mobile are missing. */
-export function goAfterLogin(user: AuthUser) {
-  if (user.is_admin) {
-    window.location.assign("/admin");
-    return;
-  }
+/** Where a signed-in user belongs: staff → console; passengers finish their profile first. */
+export function targetAfterLogin(user: AuthUser) {
+  if (user.is_admin) return "/admin";
   const target = redirectTarget();
-  window.location.assign(
-    user.profile_complete ? target : `/complete-profile?redirect=${encodeURIComponent(target)}`,
-  );
+  return user.profile_complete ? target : `/complete-profile?redirect=${encodeURIComponent(target)}`;
+}
+
+/**
+ * Leaves the sign-in/sign-up page as soon as someone is signed in, whether
+ * they arrived signed in or just finished signing in (setUser).
+ */
+export function useLeaveWhenSignedIn() {
+  const { user, loading, signingOut } = useAuth();
+  const go = useGo();
+  useEffect(() => {
+    if (!loading && !signingOut && user) go(targetAfterLogin(user), { replace: true });
+  }, [loading, signingOut, user, go]);
 }
 
 export default function LoginPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { setUser } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
-
-  // Already signed in? Skip the form.
-  useEffect(() => {
-    if (!authLoading && user) goAfterLogin(user);
-  }, [authLoading, user]);
+  useLeaveWhenSignedIn();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -49,7 +53,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const data = await postJson<{ user: AuthUser }>("/api/auth/login", { email, password });
-      goAfterLogin(data.user);
+      setUser(data.user);
     } catch (err) {
       const apiErr = err as Error & { data?: { code?: string } };
       if (apiErr.data?.code === "admin_account") {
@@ -71,7 +75,7 @@ export default function LoginPage() {
         <VerifyEmailStep
           email={verifyEmail}
           initialMessage={`Your email isn't verified yet. We sent a new code to ${verifyEmail}.`}
-          onVerified={goAfterLogin}
+          onVerified={setUser}
         />
       </AuthLayout>
     );
@@ -95,7 +99,7 @@ export default function LoginPage() {
       <div className="space-y-5">
         <GoogleSignInButton
           text="signin_with"
-          onSuccess={goAfterLogin}
+          onSuccess={setUser}
           onError={(m) => setError(/admin console/i.test(m) ? ADMIN_HINT : m)}
         />
         {GOOGLE_CLIENT_ID && <Divider label="or sign in with email" />}
