@@ -14,8 +14,9 @@ export function useSignOut(redirectTo: string) {
 
   async function confirm() {
     setBusy(true);
-    await logout();
-    window.location.assign(redirectTo);
+    await logout(redirectTo);
+    setBusy(false);
+    setOpen(false);
   }
 
   const dialog = (

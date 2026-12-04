@@ -2,21 +2,24 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { AuthLayout, Field, Notice, SubmitButton } from "@/components/auth/AuthLayout";
 import { postJson, safeRedirect, useAuth, type AuthUser } from "@/lib/auth";
+import { useGo } from "@/lib/navigation";
 
 /** Google sign-ups arrive without passport/mobile; both are needed to book. */
 export default function CompleteProfilePage() {
-  const { user, loading: authLoading, setUser } = useAuth();
+  const { user, loading: authLoading, signingOut, setUser } = useAuth();
+  const go = useGo();
   const [form, setForm] = useState({ first_name: "", last_name: "", mobile: "", passport: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const target = safeRedirect(new URLSearchParams(window.location.search).get("redirect"), "/flights");
 
+  // Signed out → sign in first; profile done (now or before) → continue to the target
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || signingOut) return;
     if (!user) {
-      window.location.assign(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+      go(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`, { replace: true });
     } else if (user.profile_complete) {
-      window.location.assign(target);
+      go(target, { replace: true });
     } else {
       setForm({
         first_name: user.first_name ?? "",
@@ -25,7 +28,7 @@ export default function CompleteProfilePage() {
         passport: user.passport ?? "",
       });
     }
-  }, [authLoading, user, target]);
+  }, [authLoading, signingOut, user, target, go]);
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -37,7 +40,6 @@ export default function CompleteProfilePage() {
     try {
       const data = await postJson<{ user: AuthUser }>("/api/auth/complete-profile", form);
       setUser(data.user);
-      window.location.assign(target);
     } catch (err) {
       setError((err as Error).message);
     } finally {

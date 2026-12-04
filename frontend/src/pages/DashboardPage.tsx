@@ -17,6 +17,8 @@ import {
 import { AppShell, FullPageSpinner, GlassCard, PageHeader, formatDateTime, money, useRequireUser } from "@/components/AppShell";
 import { Notice } from "@/components/auth/AuthLayout";
 import { apiFetch, postJson } from "@/lib/auth";
+import { useGo } from "@/lib/navigation";
+import { useRouterState } from "@tanstack/react-router";
 
 /** One row of GET /api/my-bookings: the passenger's seats on one flight with one status. */
 interface Itinerary {
@@ -211,12 +213,14 @@ function TripsView({
   messages: ReactNode;
   onCancel: (i: Itinerary) => void;
 }) {
-  const initial = (new URLSearchParams(window.location.search).get("tab") as TripFilter) || "upcoming";
-  const [filter, setFilter] = useState<TripFilter>(["upcoming", "past", "cancelled"].includes(initial) ? initial : "upcoming");
+  // The open tab lives in ?tab= so it survives back/forward and sharing a link
+  const search = useRouterState({ select: (s) => s.location.searchStr });
+  const go = useGo();
+  const requested = new URLSearchParams(search).get("tab") as TripFilter | null;
+  const filter: TripFilter = requested && ["upcoming", "past", "cancelled"].includes(requested) ? requested : "upcoming";
 
   function choose(f: TripFilter) {
-    setFilter(f);
-    window.history.replaceState(null, "", f === "upcoming" ? "/trips" : `/trips?tab=${f}`);
+    go(f === "upcoming" ? "/trips" : `/trips?tab=${f}`, { replace: true });
   }
 
   const tabs: { key: TripFilter; label: string }[] = [

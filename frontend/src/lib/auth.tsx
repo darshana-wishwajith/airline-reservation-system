@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { GoogleOAuthProvider } from "@react-oauth/google";
+import { useRouter } from "@tanstack/react-router";
 import { API_BASE_URL } from "./api";
 
 // ---------------------------------------------------------------------------
@@ -57,6 +58,7 @@ const NO_REFRESH = [
   "/api/auth/forgot-password",
   "/api/auth/reset-password",
   "/api/auth/logout",
+  "/api/auth/admin/",
 ];
 
 let refreshInFlight: Promise<boolean> | null = null;
@@ -120,9 +122,12 @@ export function safeRedirect(target: unknown, fallback = "/"): string {
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
+  /** True while logout() is moving to its destination; guards wait instead of redirecting. */
+  signingOut: boolean;
   setUser: (user: AuthUser | null) => void;
   reload: () => Promise<AuthUser | null>;
-  logout: () => Promise<void>;
+  /** Ends the session, navigates (client-side) to redirectTo, then clears the user. */
+  logout: (redirectTo?: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -130,6 +135,8 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
+  const router = useRouter();
 
   const reload = useCallback(async () => {
     try {
@@ -146,19 +153,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const logout = useCallback(async () => {
-    try {
-      await rawFetch("/api/auth/logout", { method: "POST" });
-    } finally {
-      setUser(null);
-    }
-  }, []);
+  const logout = useCallback(
+    async (redirectTo?: string) => {
+      setSigningOut(true);
+      try {
+        await rawFetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+        if (redirectTo) await router.navigate({ href: redirectTo, replace: true });
+      } finally {
+        setUser(null);
+        setSigningOut(false);
+      }
+    },
+    [router],
+  );
 
   useEffect(() => {
     reload();
   }, [reload]);
 
-  const value = useMemo(() => ({ user, loading, setUser, reload, logout }), [user, loading, reload, logout]);
+  const value = useMemo(
+    () => ({ user, loading, signingOut, setUser, reload, logout }),
+    [user, loading, signingOut, reload, logout],
+  );
 
   const tree = <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
   // Google sign-in is optional: without a client ID the button is hidden
