@@ -2,7 +2,7 @@
 -- 05 - Integrity, audit log and admin role (idempotent: safe to run on every deploy)
 --  * One CONFIRMED booking per seat per flight, enforced by a UNIQUE index
 --  * Booking_Audit_Log + AFTER UPDATE trigger recording every status change
---  * Passenger.role to separate passengers from administrators
+--  * User.role to separate passengers from administrators
 -- =====================================================================
 USE ars_db;
 
@@ -90,9 +90,9 @@ DELIMITER ;
 
 -- ---------------------------------------------------------------------
 -- 3. Access levels (FR-1.3). Promote an account with:
---    UPDATE Passenger SET role = 'ADMIN' WHERE email = 'you@example.com';
+--    UPDATE User SET role = 'ADMIN' WHERE email = 'you@example.com';
 -- ---------------------------------------------------------------------
-CALL ars_add_column('Passenger', 'role',
+CALL ars_add_column('User', 'role',
     'ENUM(''PASSENGER'',''ADMIN'') NOT NULL DEFAULT ''PASSENGER''');
 
 DROP PROCEDURE IF EXISTS ars_add_column;

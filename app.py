@@ -220,7 +220,7 @@ def create_booking():
 
         # Google sign-up accounts must add passport + mobile before booking
         # Row lock on the passenger: two bookings can't spend the same wallet money
-        cursor.execute("SELECT passport, mobile, wallet_balance FROM Passenger WHERE id = %s FOR UPDATE", (passenger_id,))
+        cursor.execute("SELECT passport, mobile, wallet_balance FROM User WHERE id = %s FOR UPDATE", (passenger_id,))
         profile = cursor.fetchone()
         if not profile or not profile['passport'] or not profile['mobile']:
             conn.rollback()
@@ -322,7 +322,7 @@ def create_booking():
 
         #Pay from the wallet first (one ledger row per seat, so a later
         #cancellation of any seat still shows how it was paid). The ledger
-        #trigger lowers Passenger.wallet_balance; its CHECK stops overspending.
+        #trigger lowers User.wallet_balance; its CHECK stops overspending.
         grand_total = sum(t for _, _, t in seat_totals)
         wallet_used = Decimal('0.00')
         if use_wallet and profile['wallet_balance'] > 0:
@@ -415,7 +415,7 @@ def view_ticket(flight_id):
                 f.base_fare,
                 ac.model AS aircraft_model
             FROM Booking b
-            JOIN Passenger p ON b.passenger_id = p.id
+            JOIN User p ON b.passenger_id = p.id
             JOIN Flight f ON b.flight_id = f.id
             JOIN Aircraft ac ON f.aircraft_id = ac.id
             JOIN Airport orig ON f.origin_code = orig.code
@@ -593,7 +593,7 @@ def cancel_booking():
             result = cursor.callproc('CancelBookingWithRefund', [b_id, False, 0])
             refunded += Decimal(str(result[2] or 0))
 
-        cursor.execute("SELECT wallet_balance FROM Passenger WHERE id = %s", (current_passenger_id,))
+        cursor.execute("SELECT wallet_balance FROM User WHERE id = %s", (current_passenger_id,))
         balance = cursor.fetchone()[0]
         conn.commit()
 
@@ -621,7 +621,7 @@ def get_wallet():
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     try:
-        cursor.execute("SELECT wallet_balance FROM Passenger WHERE id = %s", (passenger_id,))
+        cursor.execute("SELECT wallet_balance FROM User WHERE id = %s", (passenger_id,))
         row = cursor.fetchone()
         cursor.execute(
             """SELECT w.id, w.type, w.amount, w.description, w.created_at, w.booking_id,

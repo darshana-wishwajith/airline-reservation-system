@@ -25,8 +25,8 @@ CREATE TABLE IF NOT EXISTS Aircraft(
 
 ) ENGINE=InnoDb;
 
--- Passenger Table (Parent Table)
-CREATE TABLE IF NOT EXISTS Passenger(
+-- User Table (Parent Table): passengers and administrators (role column, added in 05)
+CREATE TABLE IF NOT EXISTS User(
 
   id INT AUTO_INCREMENT PRIMARY KEY,
   email VARCHAR(100) NOT NULL UNIQUE,
@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS Booking(
   -- Foreign Keys
   FOREIGN KEY (flight_id) REFERENCES Flight(id) ON DELETE RESTRICT ON UPDATE CASCADE,
 
-  FOREIGN KEY (passenger_id) REFERENCES Passenger(id) ON DELETE RESTRICT ON UPDATE CASCADE
+  FOREIGN KEY (passenger_id) REFERENCES User(id) ON DELETE RESTRICT ON UPDATE CASCADE
 
   -- ####################################################################################################
   -- Removed this constraints. Because muliple seat booking mechanism isn't working with this constraints

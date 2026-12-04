@@ -6,7 +6,7 @@ Administrator back-office API (Sprint 4 / FR-4.1, FR-4.2).
 - Route popularity ranking (vw_RouteRanking, RANK() window function)
 - Booking audit log (written by the trg_AfterBookingUpdate trigger)
 
-Every route requires a signed-in Passenger with role = 'ADMIN'.
+Every route requires a signed-in User with role = 'ADMIN'.
 All SQL is parameterized; writes run inside explicit transactions.
 """
 import logging
@@ -267,7 +267,7 @@ def list_bookings():
                       b.cabin_code, b.baggage_kg, b.total_price,
                       (f.departure_time <= NOW()) AS departed
                FROM Booking b
-               JOIN Passenger p ON b.passenger_id = p.id
+               JOIN User p ON b.passenger_id = p.id
                JOIN Flight f ON b.flight_id = f.id
                ORDER BY b.booking_date DESC, b.id DESC
                LIMIT 1000"""
@@ -353,7 +353,7 @@ def audit_log():
                FROM Booking_Audit_Log l
                JOIN Booking b ON l.booking_id = b.id
                JOIN Flight f ON b.flight_id = f.id
-               JOIN Passenger p ON b.passenger_id = p.id
+               JOIN User p ON b.passenger_id = p.id
                ORDER BY l.changed_at DESC, l.id DESC
                LIMIT 500"""
         )

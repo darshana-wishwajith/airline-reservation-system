@@ -5,7 +5,7 @@ Authentication for the Airline Reservation System.
 - Login / logout / refresh with JWTs in HttpOnly cookies + CSRF double-submit
 - Sign in with Google (Google Identity Services ID token)
 - Forgot / reset password with hashed, expiring, attempt-limited codes
-- Token revocation via Passenger.token_version (bumped on password change)
+- Token revocation via User.token_version (bumped on password change)
 - Rate limiting on every endpoint that can be brute-forced or spammed
 
 Routes live under /api/auth/*. The older /api/<name> paths stay as aliases.
@@ -114,7 +114,7 @@ def init_auth(app):
         conn = get_db_connection()
         cursor = conn.cursor()
         try:
-            cursor.execute("SELECT token_version FROM Passenger WHERE id = %s", (jwt_payload["sub"],))
+            cursor.execute("SELECT token_version FROM User WHERE id = %s", (jwt_payload["sub"],))
             row = cursor.fetchone()
             return row is None or row[0] != jwt_payload.get("tv")
         finally:
@@ -200,7 +200,7 @@ def issue_otp(cursor, user_id, purpose):
     """Create a new 6-digit code, store only its hash, return the code."""
     code = f"{secrets.randbelow(1_000_000):06d}"
     cursor.execute(
-        "UPDATE Passenger SET otp_hash = %s, otp_purpose = %s, otp_expiry = %s, otp_attempts = 0 WHERE id = %s",
+        "UPDATE User SET otp_hash = %s, otp_purpose = %s, otp_expiry = %s, otp_attempts = 0 WHERE id = %s",
         (_otp_hash(user_id, purpose, code), purpose, datetime.now() + OTP_TTL, user_id),
     )
     return code
@@ -221,13 +221,13 @@ def check_otp(conn, cursor, user, purpose, code):
         user["otp_hash"], _otp_hash(user["id"], purpose, code)
     ):
         cursor.execute(
-            "UPDATE Passenger SET otp_hash = NULL, otp_purpose = NULL, otp_expiry = NULL, otp_attempts = 0 WHERE id = %s",
+            "UPDATE User SET otp_hash = NULL, otp_purpose = NULL, otp_expiry = NULL, otp_attempts = 0 WHERE id = %s",
             (user["id"],),
         )
         return True
 
     if usable:
-        cursor.execute("UPDATE Passenger SET otp_attempts = otp_attempts + 1 WHERE id = %s", (user["id"],))
+        cursor.execute("UPDATE User SET otp_attempts = otp_attempts + 1 WHERE id = %s", (user["id"],))
         conn.commit()
     return False
 
@@ -296,14 +296,14 @@ def _public_user(user):
 
 
 def admin_required(fn):
-    """Allow the route only for a signed-in Passenger whose role is ADMIN (FR-1.3)."""
+    """Allow the route only for a signed-in User whose role is ADMIN (FR-1.3)."""
     @wraps(fn)
     @jwt_required()
     def wrapper(*args, **kwargs):
         conn = get_db_connection()
         cursor = conn.cursor()
         try:
-            cursor.execute("SELECT role FROM Passenger WHERE id = %s", (get_jwt_identity(),))
+            cursor.execute("SELECT role FROM User WHERE id = %s", (get_jwt_identity(),))
             row = cursor.fetchone()
         except Error:
             return _server_error("admin-check")
@@ -318,11 +318,11 @@ def admin_required(fn):
 
 def _fetch_user(cursor, *, user_id=None, email=None, google_sub=None):
     if user_id is not None:
-        cursor.execute("SELECT * FROM Passenger WHERE id = %s", (user_id,))
+        cursor.execute("SELECT * FROM User WHERE id = %s", (user_id,))
     elif email is not None:
-        cursor.execute("SELECT * FROM Passenger WHERE email = %s", (email,))
+        cursor.execute("SELECT * FROM User WHERE email = %s", (email,))
     else:
-        cursor.execute("SELECT * FROM Passenger WHERE google_sub = %s", (google_sub,))
+        cursor.execute("SELECT * FROM User WHERE google_sub = %s", (google_sub,))
     return cursor.fetchone()
 
 
@@ -385,14 +385,14 @@ def signup():
         if existing:
             # An unverified signup can be replaced: only the real owner can verify it
             cursor.execute(
-                """UPDATE Passenger SET password_hash = %s, first_name = %s, last_name = %s,
+                """UPDATE User SET password_hash = %s, first_name = %s, last_name = %s,
                    mobile = %s, passport = %s, email_verified = 0 WHERE id = %s""",
                 (password_hash, profile["first_name"], profile["last_name"], profile["mobile"], profile["passport"], existing["id"]),
             )
             user_id = existing["id"]
         else:
             cursor.execute(
-                """INSERT INTO Passenger (email, password_hash, first_name, last_name, mobile, passport, email_verified)
+                """INSERT INTO User (email, password_hash, first_name, last_name, mobile, passport, email_verified)
                    VALUES (%s, %s, %s, %s, %s, %s, 0)""",
                 (email, password_hash, profile["first_name"], profile["last_name"], profile["mobile"], profile["passport"]),
             )
@@ -440,7 +440,7 @@ def verify_email():
             conn.rollback()
             return jsonify({"error": GENERIC_CODE_ERROR, "code": "invalid_code"}), 400
 
-        cursor.execute("UPDATE Passenger SET email_verified = 1 WHERE id = %s", (user["id"],))
+        cursor.execute("UPDATE User SET email_verified = 1 WHERE id = %s", (user["id"],))
         conn.commit()
         user["email_verified"] = 1
         return _login_response(user, message=f"Email verified. Welcome, {user['first_name']}!")
@@ -593,17 +593,17 @@ def google_login():
                 # verified its email, its password was never proven to belong
                 # to this person, so it is removed.
                 if existing["email_verified"]:
-                    cursor.execute("UPDATE Passenger SET google_sub = %s WHERE id = %s", (google_sub, existing["id"]))
+                    cursor.execute("UPDATE User SET google_sub = %s WHERE id = %s", (google_sub, existing["id"]))
                 else:
                     cursor.execute(
-                        """UPDATE Passenger SET google_sub = %s, email_verified = 1, password_hash = NULL,
+                        """UPDATE User SET google_sub = %s, email_verified = 1, password_hash = NULL,
                            token_version = token_version + 1 WHERE id = %s""",
                         (google_sub, existing["id"]),
                     )
                 user_id = existing["id"]
             else:
                 cursor.execute(
-                    """INSERT INTO Passenger (email, first_name, last_name, google_sub, email_verified)
+                    """INSERT INTO User (email, first_name, last_name, google_sub, email_verified)
                        VALUES (%s, %s, %s, %s, 1)""",
                     (email, first_name, last_name, google_sub),
                 )
@@ -651,7 +651,7 @@ def admin_google_login():
         if not user:
             existing = _fetch_user(cursor, email=email)
             if existing and existing.get("role") == "ADMIN" and existing["email_verified"] and not existing.get("google_sub"):
-                cursor.execute("UPDATE Passenger SET google_sub = %s WHERE id = %s", (google_sub, existing["id"]))
+                cursor.execute("UPDATE User SET google_sub = %s WHERE id = %s", (google_sub, existing["id"]))
                 user = _fetch_user(cursor, user_id=existing["id"])
 
         if not user or user.get("role") != "ADMIN":
@@ -748,7 +748,7 @@ def update_profile():
             return jsonify({"error": error}), 400
 
         cursor.execute(
-            "UPDATE Passenger SET first_name = %s, last_name = %s, mobile = %s, passport = %s WHERE id = %s",
+            "UPDATE User SET first_name = %s, last_name = %s, mobile = %s, passport = %s WHERE id = %s",
             (profile["first_name"], profile["last_name"], profile["mobile"], profile["passport"], user["id"]),
         )
         conn.commit()
@@ -826,7 +826,7 @@ def reset_password():
 
         # Reset proves email ownership; every existing session is signed out
         cursor.execute(
-            """UPDATE Passenger SET password_hash = %s, email_verified = 1,
+            """UPDATE User SET password_hash = %s, email_verified = 1,
                token_version = token_version + 1 WHERE id = %s""",
             (generate_password_hash(new_password), user["id"]),
         )
@@ -869,7 +869,7 @@ def change_password():
                 return jsonify({"error": "Your current password is incorrect."}), 401
 
         cursor.execute(
-            "UPDATE Passenger SET password_hash = %s, token_version = token_version + 1 WHERE id = %s",
+            "UPDATE User SET password_hash = %s, token_version = token_version + 1 WHERE id = %s",
             (generate_password_hash(new_password), user["id"]),
         )
         conn.commit()
