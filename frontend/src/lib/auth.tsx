@@ -28,6 +28,8 @@ export interface AuthUser {
   profile_complete: boolean;
   role?: "PASSENGER" | "ADMIN";
   is_admin?: boolean;
+  /** Credit from refunds, spendable at checkout */
+  wallet_balance?: number;
 }
 
 export interface ApiError {

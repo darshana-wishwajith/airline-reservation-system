@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { AppShell, FullPageSpinner, GlassCard, PageHeader, formatDateTime, money, useRequireUser } from "@/components/AppShell";
 import { Notice } from "@/components/auth/AuthLayout";
-import { apiFetch, postJson } from "@/lib/auth";
+import { apiFetch, postJson, useAuth } from "@/lib/auth";
 import { useGo } from "@/lib/navigation";
 import { useRouterState } from "@tanstack/react-router";
 
@@ -36,6 +36,18 @@ interface Itinerary {
   seats: string[];
   seat_count: number;
   total_fare: number;
+  /** Price of each seat, same order as `seats` */
+  seat_prices: number[];
+  /** Amount credited to the wallet for these seats (cancelled groups) */
+  refunded: number;
+  /** Percent a cancellation made now would refund (Refund_Policy) */
+  refund_percent: number;
+}
+
+interface RefundTier {
+  min_hours_before: number;
+  refund_percent: number;
+  label: string;
 }
 
 type TripFilter = "upcoming" | "past" | "cancelled";
@@ -60,6 +72,7 @@ export default function DashboardPage({ view = "overview" }: { view?: "overview"
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [cancelling, setCancelling] = useState<Itinerary | null>(null);
+  const { reload: reloadUser } = useAuth();
 
   const load = useCallback(async () => {
     setError("");
@@ -98,7 +111,7 @@ export default function DashboardPage({ view = "overview" }: { view?: "overview"
       onDone={async (message) => {
         setCancelling(null);
         setNotice(message);
-        await load();
+        await Promise.all([load(), reloadUser()]);
       }}
     />
   );
@@ -121,7 +134,6 @@ export default function DashboardPage({ view = "overview" }: { view?: "overview"
 
   const next = groups.upcoming[0];
   const activeSeats = groups.upcoming.reduce((n, i) => n + i.seat_count, 0);
-  const activeValue = groups.upcoming.reduce((n, i) => n + i.total_fare, 0);
 
   return (
     <AppShell portal="passenger" active="overview" title="Overview">
@@ -153,7 +165,9 @@ export default function DashboardPage({ view = "overview" }: { view?: "overview"
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Metric Icon={Plane} label="Upcoming trips" value={String(groups.upcoming.length)} />
         <Metric Icon={Armchair} label="Reserved seats" value={String(activeSeats)} />
-        <Metric Icon={Wallet} label="Upcoming fares" value={money(activeValue)} />
+        <a href="/wallet" className="rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+          <Metric Icon={Wallet} label="Wallet balance" value={money(user.wallet_balance ?? 0)} />
+        </a>
         <Metric Icon={PlaneLanding} label="Flights taken" value={String(groups.past.length)} />
       </div>
 
@@ -410,8 +424,16 @@ function ItineraryCard({ item, onCancel }: { item: Itinerary; onCancel?: () => v
       </div>
 
       <div className="flex items-center justify-between pt-4 border-t border-slate-200/80 dark:border-slate-800">
-        <span className="font-mono text-sm font-semibold">
-          {item.seat_count} × {money(item.base_fare)} = {money(item.total_fare)}
+        <span className="text-sm">
+          <span className="text-slate-500 dark:text-slate-400">{cancelled ? "Was" : "Paid"} </span>
+          <span className="font-mono font-semibold">{money(item.total_fare)}</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400"> · {item.seat_count} {item.seat_count === 1 ? "seat" : "seats"}</span>
+          {cancelled && item.refunded > 0 && (
+            <span className="block text-xs mt-1 text-emerald-700 dark:text-emerald-400">
+              Refunded <span className="font-mono font-semibold">{money(item.refunded)}</span> to your{" "}
+              <a href="/wallet" className="underline underline-offset-2">wallet</a>
+            </span>
+          )}
         </span>
         {!cancelled && (
           <div className="flex gap-2">
@@ -446,10 +468,26 @@ function CancelDialog({
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
-  const seats = item.seats.map((seat, i) => ({ seat, id: item.booking_ids[i] }));
+  const seats = item.seats.map((seat, i) => ({ seat, id: item.booking_ids[i], price: item.seat_prices[i] ?? 0 }));
   const [selected, setSelected] = useState<number[]>(seats.map((s) => s.id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [policy, setPolicy] = useState<RefundTier[]>([]);
+
+  useEffect(() => {
+    fetch("/api/refund-policy")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows: RefundTier[]) => setPolicy(Array.isArray(rows) ? rows : []))
+      .catch(() => setPolicy([]));
+  }, []);
+
+  const percent = item.refund_percent;
+  const tier = policy.find((t) => t.refund_percent === percent);
+  const selectedTotal = seats.filter((s) => selected.includes(s.id)).reduce((n, s) => n + s.price, 0);
+  // Same rounding as CancelBookingWithRefund: per seat, to the cent
+  const refund = seats
+    .filter((s) => selected.includes(s.id))
+    .reduce((n, s) => n + Math.round(s.price * percent) / 100, 0);
 
   const toggle = (id: number) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -458,8 +496,13 @@ function CancelDialog({
     setBusy(true);
     setError("");
     try {
-      const data = await postJson<{ message: string }>("/api/cancel-booking", { booking_ids: selected });
-      onDone(data.message || "Seats released.");
+      const data = await postJson<{ message: string; refunded?: number }>("/api/cancel-booking", { booking_ids: selected });
+      const credited = data.refunded ?? 0;
+      onDone(
+        credited > 0
+          ? `${selected.length === 1 ? "Seat" : "Seats"} cancelled. ${money(credited)} was added to your wallet; use it on your next booking.`
+          : data.message || "Seats released.",
+      );
     } catch (err) {
       const e = err as Error & { data?: { message?: string } };
       setError(e.data?.message || e.message);
@@ -486,13 +529,31 @@ function CancelDialog({
         </div>
 
         <div className="space-y-2 mb-4">
-          {seats.map(({ seat, id }) => (
+          {seats.map(({ seat, id, price }) => (
             <label key={id} className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60">
               <input type="checkbox" checked={selected.includes(id)} onChange={() => toggle(id)} disabled={busy} className="h-4 w-4 accent-red-600" />
               <span className="font-mono text-sm font-semibold">Seat {seat}</span>
-              <span className="font-mono text-xs text-slate-500 dark:text-slate-400 ml-auto">Ref #{id}</span>
+              <span className="font-mono text-xs text-slate-500 dark:text-slate-400">Ref #{id}</span>
+              <span className="font-mono text-xs text-slate-600 dark:text-slate-300 ml-auto">{money(price)}</span>
             </label>
           ))}
+        </div>
+
+        <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 mb-3" aria-live="polite">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">Refund to your wallet</span>
+            <span className="font-mono text-lg font-bold text-emerald-800 dark:text-emerald-300">{money(refund)}</span>
+          </div>
+          <p className="text-xs text-emerald-900/80 dark:text-emerald-200/80 mt-1">
+            {percent}% of {money(selectedTotal)} paid
+            {tier ? ` · ${tier.label.charAt(0).toLowerCase()}${tier.label.slice(1)}` : ""}. Wallet credit is applied at checkout on your next booking.
+          </p>
+          {policy.length > 0 && (
+            <p className="text-[11px] text-emerald-900/70 dark:text-emerald-200/70 mt-2">
+              Policy: {policy.map((t) => `${t.refund_percent}% ${t.label.charAt(0).toLowerCase()}${t.label.slice(1)}`).join(" · ")}.{" "}
+              <a href="/wallet" className="underline underline-offset-2">Details</a>
+            </p>
+          )}
         </div>
 
         <p className="text-xs text-slate-600 dark:text-slate-400 rounded-lg bg-amber-500/10 border border-amber-500/20 p-3 mb-4">

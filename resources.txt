@@ -5,7 +5,8 @@ TECHNOLOGIES
 ------------
 Database      : MySQL 8.0 (InnoDB engine)            - tested on 8.0.46
 Backend       : Python 3.12 + Flask 3.0 (JSON REST API)
-Frontend      : React 19 + TypeScript, Vite 8, Tailwind CSS v4, TanStack Router
+Frontend      : React 19 + TypeScript, Vite 8, Tailwind CSS v4, TanStack Router,
+                jsPDF (boarding pass PDF), qrcode (boarding pass QR code)
 Containers    : Docker + Docker Compose
 Production    : Azure Database for MySQL, Azure App Service (backend),
                 Vercel (frontend), GitHub Actions (CI/CD)
@@ -46,6 +47,8 @@ database/02_seed.sql             sample data (only for an empty database)
 database/03_logic.sql            views, stored procedure, function, trigger, indexes
 database/04_auth_migration.sql   authentication columns
 database/05_integrity_admin.sql  seat uniqueness, audit log + trigger, admin role
+database/06_booking_pricing.sql  cabin classes, per-seat charges stored with each booking
+database/07_wallet_refunds.sql   refund policy, passenger wallet + ledger, refund on cancel
 
 HOW TO RUN
 ----------

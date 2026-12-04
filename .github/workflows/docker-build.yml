@@ -50,6 +50,12 @@ jobs:
 
           # Seat integrity index, audit log + trigger, admin role (safe to re-run)
           $DB < ./database/05_integrity_admin.sql
+
+          # Cabin classes and the price charged per seat (safe to re-run)
+          $DB < ./database/06_booking_pricing.sql
+
+          # Wallet ledger, refund policy and refund-on-cancel procedure (safe to re-run)
+          $DB < ./database/07_wallet_refunds.sql
           
 
       #step 04 - pushing the image triggers the Azure webhook deploy
