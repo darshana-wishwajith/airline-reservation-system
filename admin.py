@@ -264,6 +264,7 @@ def list_bookings():
                       p.id AS passenger_id, p.first_name, p.last_name, p.email,
                       f.id AS flight_id, f.origin_code, f.destination_code,
                       f.departure_time, f.base_fare,
+                      b.cabin_code, b.baggage_kg, b.total_price,
                       (f.departure_time <= NOW()) AS departed
                FROM Booking b
                JOIN Passenger p ON b.passenger_id = p.id
@@ -301,11 +302,18 @@ def admin_cancel_booking():
             conn.rollback()
             return jsonify({"error": "One or more bookings were not found."}), 404
 
-        # Same stored procedure as passengers; the audit trigger records each change
+        # Cancelled by the airline: always a 100% refund to the passenger's
+        # wallet. The audit and wallet triggers record each change.
+        refunded = Decimal("0.00")
         for b_id in booking_ids:
-            cursor.callproc("CancelBooking", [b_id])
+            result = cursor.callproc("CancelBookingWithRefund", [b_id, True, 0])
+            refunded += Decimal(str(result[2] or 0))
         conn.commit()
-        return jsonify({"status": "Success", "message": f"{len(booking_ids)} booking(s) cancelled."}), 200
+        return jsonify({
+            "status": "Success",
+            "message": f"{len(booking_ids)} booking(s) cancelled. ${refunded:,.2f} refunded to wallets.",
+            "refunded": float(refunded),
+        }), 200
     except Error:
         conn.rollback()
         return _server_error("admin-cancel-booking")

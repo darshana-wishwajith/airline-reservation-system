@@ -63,6 +63,8 @@ services:
       - ./database/03_logic.sql:/docker-entrypoint-initdb.d/03_logic.sql
       - ./database/04_auth_migration.sql:/docker-entrypoint-initdb.d/04_auth_migration.sql
       - ./database/05_integrity_admin.sql:/docker-entrypoint-initdb.d/05_integrity_admin.sql
+      - ./database/06_booking_pricing.sql:/docker-entrypoint-initdb.d/06_booking_pricing.sql
+      - ./database/07_wallet_refunds.sql:/docker-entrypoint-initdb.d/07_wallet_refunds.sql
 
 volumes:
   db_data:

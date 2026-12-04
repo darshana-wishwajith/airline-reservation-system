@@ -1,6 +1,6 @@
 # Database design notes (ICT 2308)
 
-MySQL 8.0, every table `ENGINE=InnoDB`. Scripts: `database/01_schema.sql` to `05_integrity_admin.sql`. ER diagram: `database/ER Diagram.png` (MySQL Workbench model `ER_Diagram_v2.mwb`).
+MySQL 8.0, every table `ENGINE=InnoDB`. Scripts: `database/01_schema.sql` to `07_wallet_refunds.sql`. ER diagram: `database/ER Diagram.png` (MySQL Workbench model `ER_Diagram_v2.mwb`).
 
 ## 1. Entities and relationships
 
@@ -8,10 +8,13 @@ MySQL 8.0, every table `ENGINE=InnoDB`. Scripts: `database/01_schema.sql` to `05
 |---|---|---|---|
 | `Airport` | `code` (IATA, e.g. `CMB`) | Airport name and city | 1:N to `Flight` twice (origin, destination) |
 | `Aircraft` | `id` | Model and seating `capacity` | 1:N to `Flight` |
-| `Passenger` | `id` | Traveller profile, login data, `role` (PASSENGER / ADMIN) | 1:N to `Booking` |
+| `Passenger` | `id` | Traveller profile, login data, `role` (PASSENGER / ADMIN), `wallet_balance` | 1:N to `Booking`, 1:N to `Wallet_Transaction` |
 | `Flight` | `id` | One scheduled departure: route, aircraft, times, fare, live `booked_seats` | N:1 `Airport` ×2, N:1 `Aircraft`, 1:N `Booking` |
-| `Booking` | `id` | One seat held by one passenger on one flight, with status | Junction resolving Passenger **M:N** Flight |
+| `Booking` | `id` | One seat held by one passenger on one flight, with status and the price charged for it | Junction resolving Passenger **M:N** Flight; N:1 `Cabin_Class` |
+| `Cabin_Class` | `code` (`FIRST`, `BUSINESS`, `ECONOMY`) | Seat rows of each cabin, its upgrade price and boarding group | 1:N to `Booking` |
 | `Booking_Audit_Log` | `id` | History of booking status changes | N:1 `Booking` |
+| `Refund_Policy` | `id` (`min_hours_before` UNIQUE) | Refund percent by notice given before departure | Looked up by `RefundPercent()` |
+| `Wallet_Transaction` | `id` | Ledger of wallet credits (`REFUND`, +) and debits (`PAYMENT`, -) | N:1 `Passenger`, N:1 `Booking` (nullable) |
 
 ## 2. Normalization to 3NF
 
@@ -40,6 +43,14 @@ Two deliberate, documented exceptions:
   - The database computes it, so it can never disagree with `status`.
   - It exists only to back the unique index.
 
+Prices on `Booking` (`fare`, `cabin_surcharge`, `service_fee`, `baggage_kg`, `baggage_fee`, `cabin_code`) are **not** a 3NF violation:
+- They record what was sold and charged at booking time. `Flight.base_fare` and `Cabin_Class.surcharge` can change later, but an issued ticket must keep its price, so these values depend on the booking itself (its key), not on the current flight or cabin row.
+- `total_price` is a `STORED` generated column (`fare + cabin_surcharge + service_fee + baggage_fee`), so the total can never disagree with its parts.
+
+**`Passenger.wallet_balance`** is a second controlled derived value: it always equals `SUM(Wallet_Transaction.amount)` for that passenger.
+- Only the `trg_AfterWalletTransactionInsert` trigger changes it, so it can't drift from the ledger.
+- Checkout reads one locked row (`SELECT … FOR UPDATE`) instead of summing the whole ledger.
+
 ## 3. Integrity constraints
 
 | Rule | Constraint |
@@ -51,6 +62,13 @@ Two deliberate, documented exceptions:
 | A seat is confirmed at most once per flight | `UNIQUE INDEX uq_booking_active_seat (flight_id, active_seat)` (NULLs for cancelled rows don't collide) |
 | Booking history is never orphaned | `Booking.flight_id` / `passenger_id` `ON DELETE RESTRICT` |
 | Valid status values | `ENUM('CONFIRMED','CANCELLED')`, `role ENUM('PASSENGER','ADMIN')` |
+| Charges can't be negative; baggage is 0–50 kg | `chk_booking_charges`, `chk_booking_baggage` on `Booking` |
+| Every booked seat belongs to a real cabin | `fk_booking_cabin`: `Booking.cabin_code → Cabin_Class.code` |
+| Cabin rows are valid | `chk_cabin_rows CHECK (first_row >= 1 AND last_row >= first_row)`, `chk_cabin_surcharge CHECK (surcharge >= 0)` |
+| A wallet can't be overspent | `chk_wallet_non_negative CHECK (wallet_balance >= 0)`. A payment larger than the balance fails with error 3819 and the booking rolls back. |
+| Refunds add money, payments take it out | `chk_wallet_tx_sign CHECK ((type='REFUND' AND amount > 0) OR (type='PAYMENT' AND amount < 0))` |
+| Refund percent is 0–100, one rule per notice period | `chk_refund_percent`, `UNIQUE (min_hours_before)` |
+| Wallet history outlives a passenger's bookings | `Wallet_Transaction.passenger_id ON DELETE RESTRICT`; `booking_id ON DELETE SET NULL` |
 
 ## 4. Views
 
@@ -58,16 +76,23 @@ Two deliberate, documented exceptions:
 |---|---|---|
 | `vw_FlightAvailability` | `GET /api/flights/<id>` (seat map), admin flight table | 4-table join (Flight, Aircraft, Airport ×2) with computed `remaining_seats` |
 | `vw_PublicFlightSchedule` | `GET /api/flights`, `GET /api/search` | Security view for guests: only upcoming flights (`departure_time > NOW()`), no internal inventory columns (`aircraft_id`, `booked_seats`) |
-| `vw_RouteRanking` | Admin → Route ranking | `LEFT JOIN` + `GROUP BY` route with `RANK() OVER (ORDER BY COUNT(b.id) DESC)`. Routes with zero bookings are still listed. |
+| `vw_RouteRanking` | Admin → Route ranking | `LEFT JOIN` + `GROUP BY` route with `RANK() OVER (ORDER BY COUNT(b.id) DESC)` and revenue `SUM(b.total_price)`. Routes with zero bookings are still listed. |
 
 ## 5. Stored procedure, function, triggers
 
 - **`CancelBooking(p_booking_id)`:**
   - Sets the booking to `CANCELLED` and decrements `Flight.booked_seats`, only if the booking was `CONFIRMED`.
   - Called once per seat by `POST /api/cancel-booking` and `POST /api/admin/cancel-booking`, inside one transaction.
-- **`CalculateBaggageFee(weight_kg)`:** a `DETERMINISTIC` function. Up to 20 kg is free, and each extra kg costs $15. It is called by `POST /api/baggage-fee`, which powers the baggage calculator.
+- **`CalculateBaggageFee(weight_kg)`:** a `DETERMINISTIC` function. Up to 20 kg is free, and each extra kg costs $15. `POST /api/create-booking` uses it to price each seat's checked baggage (also exposed as `POST /api/baggage-fee`).
+- **`SeatCabinCode(seat)`:** a `READS SQL DATA` function. Maps a seat label such as `12A` to its cabin using the row ranges in `Cabin_Class`. `create-booking` joins it with `Cabin_Class` to price each seat, so the cabin rules live in one place.
 - **`trg_AfterBookingInsert`:** `AFTER INSERT ON Booking`. Increments `booked_seats` for a confirmed booking.
 - **`trg_AfterBookingUpdate`:** `AFTER UPDATE ON Booking`. Writes a `Booking_Audit_Log` row whenever the status changes. The application never writes audit rows itself.
+- **`RefundPercent(departure)`:** a `READS SQL DATA` function. Returns the `Refund_Policy` percent for the hours left before departure (0 once the flight has left). Default policy: 100% at 7 days or more, 75% at 1–7 days, 50% under 24 hours.
+- **`CancelBookingWithRefund(p_booking_id, p_by_airline, OUT p_refund)`:**
+  - Locks the booking, calls `CancelBooking`, then credits `total_price × percent` to the wallet as a `REFUND` ledger row.
+  - `p_by_airline = TRUE` (admin cancellation) always refunds 100%.
+  - Used by both cancel endpoints, so a seat is never cancelled without its refund (same transaction).
+- **`trg_AfterWalletTransactionInsert`:** `AFTER INSERT ON Wallet_Transaction`. Adds the signed amount to `Passenger.wallet_balance`.
 
 ## 6. Transactions and concurrency
 
@@ -80,6 +105,9 @@ SELECT … FROM Flight JOIN Aircraft … WHERE f.id = %s FOR UPDATE   -- row loc
 SELECT seat_no FROM Booking WHERE flight_id = %s AND status='CONFIRMED' AND seat_no IN (…) FOR UPDATE
   → reject with 409 + taken_seats
 INSERT INTO Booking … (one row per seat; trigger updates booked_seats)
+-- use_wallet: passenger row was read FOR UPDATE; one PAYMENT row per seat,
+-- trigger lowers wallet_balance, chk_wallet_non_negative guards overspend
+INSERT INTO Wallet_Transaction … (type='PAYMENT', amount < 0)
 commit()          -- any error → rollback(), nothing is half-booked
 ```
 

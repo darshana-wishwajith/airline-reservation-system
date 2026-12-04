@@ -1,5 +1,4 @@
-# ✈️ SkyTrust: Airline Flight & Seat Booking Engine
-
+# ✈️ SkyTrust: Airline Resevation System
 ![SkyTrust: Every seat, booked exactly once. Flight and seat booking engine built with React, Flask, MySQL and Docker](docs/thumbnail/thumbnail.png)
 
 [![CI/CD Deployment](https://github.com/darshana-wishwajith/airline-reservation-system/actions/workflows/docker-build.yml/badge.svg)](https://github.com/darshana-wishwajith/airline-reservation-system/actions)
@@ -65,6 +64,8 @@ graph TD
 | `database/03_logic.sql` | Views, `CancelBooking` procedure, `CalculateBaggageFee` function, `trg_AfterBookingInsert`, B-tree indexes |
 | `database/04_auth_migration.sql` | Google sign-in, email verification, hashed one-time codes, token revocation |
 | `database/05_integrity_admin.sql` | One confirmed booking per seat (`UNIQUE (flight_id, active_seat)`), `Booking_Audit_Log` + `trg_AfterBookingUpdate`, `Passenger.role` |
+| `database/06_booking_pricing.sql` | `Cabin_Class` table, `SeatCabinCode()` function, per-seat charges on `Booking` (fare, cabin upgrade, fee, baggage, generated `total_price`) |
+| `database/07_wallet_refunds.sql` | `Refund_Policy` and `Wallet_Transaction` tables, `Passenger.wallet_balance`, balance trigger, `RefundPercent()` function, `CancelBookingWithRefund` procedure |
 
 Normalization notes, every view/procedure/trigger and the `EXPLAIN` index evidence are in [docs/database-notes.md](docs/database-notes.md).
 
