@@ -1,0 +1,51 @@
+name: Reset live data (manual)
+
+# Wipes the LIVE database: every booking, audit row, wallet transaction,
+# flight and passenger account. Administrator accounts are kept (wallet
+# set to 0). Then loads the flight schedule from 08_flight_schedule.sql.
+# The demo accounts (09_demo_accounts.sql) are never loaded here.
+# Runs only when started by hand from the Actions tab, with the exact
+# confirmation phrase.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type WIPE LIVE DATA to delete all live passengers, flights, bookings and wallet history'
+        required: true
+        type: string
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    concurrency: live-database
+    steps:
+      - name: Check the confirmation phrase
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "WIPE LIVE DATA" ]; then
+            echo "Confirmation phrase did not match. Nothing was changed."
+            exit 1
+          fi
+
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Wipe and load the flight schedule
+        env:
+          MYSQL_PWD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          DB="mysql -h ars-db-server.mysql.database.azure.com -u ars_admin --ssl-mode=REQUIRED ars_db"
+          COUNTS="SELECT (SELECT COUNT(*) FROM User) users, (SELECT COUNT(*) FROM User WHERE role='ADMIN') admins, (SELECT COUNT(*) FROM Flight) flights, (SELECT COUNT(*) FROM Booking) bookings, (SELECT COUNT(*) FROM Booking_Audit_Log) audit_rows, (SELECT COUNT(*) FROM Wallet_Transaction) wallet_tx;"
+
+          echo "Before:"
+          $DB -t -e "$COUNTS"
+
+          $DB < ./database/reset_demo_data.sql
+          $DB < ./database/08_flight_schedule.sql
+          $DB -e "ANALYZE TABLE Flight, User, Booking;" > /dev/null
+
+          echo "After:"
+          $DB -t -e "$COUNTS"

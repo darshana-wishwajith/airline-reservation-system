@@ -37,29 +37,57 @@ FRONTEND DEPENDENCIES (frontend/package.json, installed by npm)
 ---------------------------------------------------------------
 react / react-dom 19, @tanstack/react-router, tailwindcss 4, lucide-react,
 @react-oauth/google, @fontsource-variable/geist(-mono), class-variance-authority,
-@base-ui/react, shadcn, tw-animate-css
-Dev: vite 8, typescript 6, @vitejs/plugin-react, @tanstack/router-plugin, oxlint
+@base-ui/react, shadcn, tw-animate-css, jspdf, qrcode
+Dev: vite 8, typescript 6, @vitejs/plugin-react, @tanstack/router-plugin, oxlint,
+     @types/qrcode
 
-DATABASE SCRIPTS (run in this order; all are safe to re-run except 02)
+DATABASE SCRIPTS (run automatically, in this order, on a new database)
 ----------------------------------------------------------------------
+database/00_rename_user_table.sql renames an old Passenger table to User (no-op when new)
 database/01_schema.sql           tables, keys, constraints
-database/02_seed.sql             sample data (only for an empty database)
+database/02_seed.sql             reference data: airports and aircraft (empty database only)
 database/03_logic.sql            views, stored procedure, function, trigger, indexes
 database/04_auth_migration.sql   authentication columns
 database/05_integrity_admin.sql  seat uniqueness, audit log + trigger, admin role
 database/06_booking_pricing.sql  cabin classes, per-seat charges stored with each booking
-database/07_wallet_refunds.sql   refund policy, passenger wallet + ledger, refund on cancel
+database/07_wallet_refunds.sql   refund policy, user wallet + ledger, refund on cancel
+database/08_flight_schedule.sql  90 flights, Dec 2026 - May 2027 (only into an empty Flight table)
+database/09_demo_accounts.sql    the demo accounts below (local installs only)
+database/reset_demo_data.sql     MANUAL ONLY: deletes all passengers, flights, bookings,
+                                 audit rows and wallet transactions (admins are kept),
+                                 then run 08 and 09 again
+All scripts except 02 are safe to re-run.
 
 HOW TO RUN
 ----------
 1. Open a terminal in the project folder.
 2. (Optional) copy .env.example to .env to enable Google sign-in / email sending.
+   Everything below works without it.
 3. docker compose up --build
-4. Open http://localhost:5173   (API: http://localhost:5000/api/flights)
+   (the first start takes a few minutes while MySQL loads the scripts above)
+4. Open http://localhost:5173
+   Admin console: http://localhost:5173/admin/login
+   API: http://localhost:5000/api/flights
    MySQL is published on localhost:3307 (user root, password in docker-compose.yml).
-5. Create an administrator after signing up:
-     UPDATE Passenger SET role = 'ADMIN' WHERE email = '<your email>';
-6. Without SMTP settings, sign-up verification codes are printed in:
+5. Sign in with the demo accounts below.
+6. Without SMTP settings, verification codes for NEW sign-ups are printed in:
      docker compose logs backend
 
 To start again from a clean database: docker compose down -v, then step 3.
+
+DEMO ACCOUNTS (created by database/09_demo_accounts.sql)
+----------------------------------------------------
+Passenger portal   http://localhost:5173/login
+  Email    : passenger@example.com
+  Password : Passenger@2026
+  (Kasun Perera; profile complete, so it can book straight away)
+
+Admin console      http://localhost:5173/admin/login
+  Email    : admin@example.com
+  Password : Admin@2026
+
+These accounts exist only in local installs. They are never created on the
+live (production) database.
+
+To make another account an administrator:
+  UPDATE User SET role = 'ADMIN' WHERE email = '<their email>';

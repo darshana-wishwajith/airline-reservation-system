@@ -1,6 +1,8 @@
 # Database design notes (ICT 2308)
 
-MySQL 8.0, every table `ENGINE=InnoDB`. Scripts: `database/01_schema.sql` to `07_wallet_refunds.sql`. ER diagram: `database/ER Diagram.png` (MySQL Workbench model `ER_Diagram_v2.mwb`).
+MySQL 8.0, every table `ENGINE=InnoDB`. Scripts: `database/00_rename_user_table.sql` to `09_demo_accounts.sql` (`08`, `09` and `reset_demo_data.sql` hold demo data only). The ER diagram is in section 1.
+
+The user table is called **`User`** because it holds both passengers and administrators (`role` column). Older databases had it as `Passenger`; `00_rename_user_table.sql` renames it once, and the foreign keys from `Booking` and `Wallet_Transaction` follow the rename. Those columns keep the name `passenger_id` because they always point at the person travelling or paying.
 
 ## 1. Entities and relationships
 
@@ -8,13 +10,89 @@ MySQL 8.0, every table `ENGINE=InnoDB`. Scripts: `database/01_schema.sql` to `07
 |---|---|---|---|
 | `Airport` | `code` (IATA, e.g. `CMB`) | Airport name and city | 1:N to `Flight` twice (origin, destination) |
 | `Aircraft` | `id` | Model and seating `capacity` | 1:N to `Flight` |
-| `Passenger` | `id` | Traveller profile, login data, `role` (PASSENGER / ADMIN), `wallet_balance` | 1:N to `Booking`, 1:N to `Wallet_Transaction` |
+| `User` | `id` | Every account: profile, login data, `role` (PASSENGER / ADMIN), `wallet_balance` | 1:N to `Booking`, 1:N to `Wallet_Transaction` |
 | `Flight` | `id` | One scheduled departure: route, aircraft, times, fare, live `booked_seats` | N:1 `Airport` ×2, N:1 `Aircraft`, 1:N `Booking` |
-| `Booking` | `id` | One seat held by one passenger on one flight, with status and the price charged for it | Junction resolving Passenger **M:N** Flight; N:1 `Cabin_Class` |
+| `Booking` | `id` | One seat held by one passenger on one flight, with status and the price charged for it | Junction resolving User **M:N** Flight; N:1 `Cabin_Class` |
 | `Cabin_Class` | `code` (`FIRST`, `BUSINESS`, `ECONOMY`) | Seat rows of each cabin, its upgrade price and boarding group | 1:N to `Booking` |
 | `Booking_Audit_Log` | `id` | History of booking status changes | N:1 `Booking` |
 | `Refund_Policy` | `id` (`min_hours_before` UNIQUE) | Refund percent by notice given before departure | Looked up by `RefundPercent()` |
-| `Wallet_Transaction` | `id` | Ledger of wallet credits (`REFUND`, +) and debits (`PAYMENT`, -) | N:1 `Passenger`, N:1 `Booking` (nullable) |
+| `Wallet_Transaction` | `id` | Ledger of wallet credits (`REFUND`, +) and debits (`PAYMENT`, -) | N:1 `User`, N:1 `Booking` (nullable) |
+
+### ER diagram
+
+```mermaid
+erDiagram
+    Airport ||--o{ Flight : "origin_code"
+    Airport ||--o{ Flight : "destination_code"
+    Aircraft ||--o{ Flight : "aircraft_id"
+    User ||--o{ Booking : "passenger_id"
+    Flight ||--o{ Booking : "flight_id"
+    Cabin_Class ||--o{ Booking : "cabin_code"
+    Booking ||--o{ Booking_Audit_Log : "booking_id"
+    User ||--o{ Wallet_Transaction : "passenger_id"
+    Booking |o--o{ Wallet_Transaction : "booking_id (nullable)"
+
+    Airport { varchar code PK
+              varchar name
+              varchar city }
+    Aircraft { int id PK
+               varchar model
+               int capacity }
+    User { int id PK
+           varchar email UK
+           varchar passport UK
+           varchar mobile UK
+           varchar first_name
+           varchar last_name
+           varchar password_hash
+           enum role
+           decimal wallet_balance }
+    Flight { int id PK
+             int aircraft_id FK
+             varchar origin_code FK
+             varchar destination_code FK
+             datetime departure_time
+             datetime arrival_time
+             decimal base_fare
+             int booked_seats }
+    Booking { int id PK
+              int flight_id FK
+              int passenger_id FK
+              varchar seat_no
+              enum status
+              varchar cabin_code FK
+              decimal fare
+              decimal cabin_surcharge
+              decimal service_fee
+              int baggage_kg
+              decimal baggage_fee
+              decimal total_price "generated"
+              varchar active_seat "generated" }
+    Cabin_Class { varchar code PK
+                  varchar name
+                  int first_row
+                  int last_row
+                  decimal surcharge
+                  int boarding_group }
+    Booking_Audit_Log { int id PK
+                        int booking_id FK
+                        varchar old_status
+                        varchar new_status
+                        timestamp changed_at }
+    Refund_Policy { int id PK
+                    int min_hours_before UK
+                    decimal refund_percent
+                    varchar label }
+    Wallet_Transaction { int id PK
+                         int passenger_id FK
+                         int booking_id FK
+                         enum type
+                         decimal amount
+                         varchar description
+                         timestamp created_at }
+```
+
+`Refund_Policy` has no foreign keys: `RefundPercent()` looks up the row for the time left before departure. The Workbench export `database/ER Diagram.png` predates the pricing and wallet tables; regenerate it with *Database → Reverse Engineer* on the local database.
 
 ## 2. Normalization to 3NF
 
@@ -32,7 +110,7 @@ MySQL 8.0, every table `ENGINE=InnoDB`. Scripts: `database/01_schema.sql` to `07
 |---|---|
 | `Flight → origin_code → city, airport name` | `Airport`. Flight stores only the code. |
 | `Flight → aircraft_id → model, capacity` | `Aircraft`. Remaining seats are *computed* in `vw_FlightAvailability` (`capacity - booked_seats`), not stored. |
-| `Booking → passenger_id → name, email, passport` | `Passenger`. Personal data is stored exactly once. |
+| `Booking → passenger_id → name, email, passport` | `User`. Personal data is stored exactly once. |
 | `Booking → flight_id → route, times, fare` | `Flight`. |
 
 Two deliberate, documented exceptions:
@@ -47,7 +125,7 @@ Prices on `Booking` (`fare`, `cabin_surcharge`, `service_fee`, `baggage_kg`, `ba
 - They record what was sold and charged at booking time. `Flight.base_fare` and `Cabin_Class.surcharge` can change later, but an issued ticket must keep its price, so these values depend on the booking itself (its key), not on the current flight or cabin row.
 - `total_price` is a `STORED` generated column (`fare + cabin_surcharge + service_fee + baggage_fee`), so the total can never disagree with its parts.
 
-**`Passenger.wallet_balance`** is a second controlled derived value: it always equals `SUM(Wallet_Transaction.amount)` for that passenger.
+**`User.wallet_balance`** is a second controlled derived value: it always equals `SUM(Wallet_Transaction.amount)` for that passenger.
 - Only the `trg_AfterWalletTransactionInsert` trigger changes it, so it can't drift from the ledger.
 - Checkout reads one locked row (`SELECT … FOR UPDATE`) instead of summing the whole ledger.
 
@@ -58,7 +136,7 @@ Prices on `Booking` (`fare`, `cabin_surcharge`, `service_fee`, `baggage_kg`, `ba
 | Arrival after departure | `CONSTRAINT chk_flight_times CHECK (arrival_time > departure_time)` |
 | Origin ≠ destination | `CONSTRAINT chk_diff_airports CHECK (origin_code != destination_code)` |
 | Positive fare / capacity / counter | `CHECK (base_fare > 0)`, `CHECK (capacity > 0)`, `CHECK (booked_seats >= 0)` |
-| Unique traveller identity | `UNIQUE` on `Passenger.email`, `passport`, `mobile`, `google_sub` |
+| Unique user identity | `UNIQUE` on `User.email`, `passport`, `mobile`, `google_sub` |
 | A seat is confirmed at most once per flight | `UNIQUE INDEX uq_booking_active_seat (flight_id, active_seat)` (NULLs for cancelled rows don't collide) |
 | Booking history is never orphaned | `Booking.flight_id` / `passenger_id` `ON DELETE RESTRICT` |
 | Valid status values | `ENUM('CONFIRMED','CANCELLED')`, `role ENUM('PASSENGER','ADMIN')` |
@@ -68,7 +146,7 @@ Prices on `Booking` (`fare`, `cabin_surcharge`, `service_fee`, `baggage_kg`, `ba
 | A wallet can't be overspent | `chk_wallet_non_negative CHECK (wallet_balance >= 0)`. A payment larger than the balance fails with error 3819 and the booking rolls back. |
 | Refunds add money, payments take it out | `chk_wallet_tx_sign CHECK ((type='REFUND' AND amount > 0) OR (type='PAYMENT' AND amount < 0))` |
 | Refund percent is 0–100, one rule per notice period | `chk_refund_percent`, `UNIQUE (min_hours_before)` |
-| Wallet history outlives a passenger's bookings | `Wallet_Transaction.passenger_id ON DELETE RESTRICT`; `booking_id ON DELETE SET NULL` |
+| Wallet history outlives a passenger's bookings | `Wallet_Transaction.passenger_id → User ON DELETE RESTRICT`; `booking_id ON DELETE SET NULL` |
 
 ## 4. Views
 
@@ -78,7 +156,7 @@ Prices on `Booking` (`fare`, `cabin_surcharge`, `service_fee`, `baggage_kg`, `ba
 | `vw_PublicFlightSchedule` | `GET /api/flights`, `GET /api/search` | Security view for guests: only upcoming flights (`departure_time > NOW()`), no internal inventory columns (`aircraft_id`, `booked_seats`) |
 | `vw_RouteRanking` | Admin → Route ranking | `LEFT JOIN` + `GROUP BY` route with `RANK() OVER (ORDER BY COUNT(b.id) DESC)` and revenue `SUM(b.total_price)`. Routes with zero bookings are still listed. |
 
-## 5. Stored procedure, function, triggers
+## 5. Stored procedures, functions, triggers
 
 - **`CancelBooking(p_booking_id)`:**
   - Sets the booking to `CANCELLED` and decrements `Flight.booked_seats`, only if the booking was `CONFIRMED`.
@@ -92,7 +170,7 @@ Prices on `Booking` (`fare`, `cabin_surcharge`, `service_fee`, `baggage_kg`, `ba
   - Locks the booking, calls `CancelBooking`, then credits `total_price × percent` to the wallet as a `REFUND` ledger row.
   - `p_by_airline = TRUE` (admin cancellation) always refunds 100%.
   - Used by both cancel endpoints, so a seat is never cancelled without its refund (same transaction).
-- **`trg_AfterWalletTransactionInsert`:** `AFTER INSERT ON Wallet_Transaction`. Adds the signed amount to `Passenger.wallet_balance`.
+- **`trg_AfterWalletTransactionInsert`:** `AFTER INSERT ON Wallet_Transaction`. Adds the signed amount to `User.wallet_balance`.
 
 ## 6. Transactions and concurrency
 
@@ -117,37 +195,38 @@ The local test fired two simultaneous requests for the same seat. One got `201 C
 
 Indexes:
 - `idx_flight_departure (Flight.departure_time)`
-- `idx_passenger_email (Passenger.email)`
+- `idx_passenger_email (User.email)` (name kept from before the rename)
 - `uq_booking_active_seat (Booking.flight_id, active_seat)`
 
-The plans below were captured on MySQL 8.0.46 (local Docker DB: 12 flights, 35 passengers). The "without" rows use `IGNORE INDEX` on the same query.
+The plans below were captured on MySQL 8.0.46 on the demo data (90 flights, 2 users), after `ANALYZE TABLE` so the row estimates are current. The "without" rows use `IGNORE INDEX` on the same query.
 
-**Flight search by departure time**
-
-| | type | key | rows examined |
-|---|---|---|---|
-| Without index | `ALL` (full table scan) | – | 12 |
-| With `idx_flight_departure` | `range` | `idx_flight_departure` | 1 |
-
-**Passenger lookup by email (login)**
+**Flight search by departure time** (February 2027: 10 of the 90 flights)
 
 | | type | key | rows examined |
 |---|---|---|---|
-| Without index | `ALL` (full table scan) | – | 35 |
+| Without index | `ALL` (full table scan) | – | 90 |
+| With `idx_flight_departure` | `range` | `idx_flight_departure` | 10 |
+
+**User lookup by email (login)**
+
+| | type | key | rows examined |
+|---|---|---|---|
+| Without index | `ALL` (full table scan) | – | 2 |
 | With index | `const` | `email` (UNIQUE) | 1 |
 
-**Seat collision check**: `WHERE flight_id = 1 AND active_seat = '12A'` gives `const` on `uq_booking_active_seat`, 1 row.
+**Seat collision check**: `WHERE flight_id = 1 AND active_seat = '12A'` is resolved through `uq_booking_active_seat` (`const` lookup, at most 1 row).
 
-The UNIQUE constraint on `Passenger.email` already creates a B-tree index, so MySQL chooses it over `idx_passenger_email`. The extra index is redundant and could be dropped. The scan reduction grows with table size: a full scan is O(n), while a B-tree lookup is O(log n).
+The UNIQUE constraint on `User.email` already creates a B-tree index, so MySQL chooses it over `idx_passenger_email`. The extra index is redundant and could be dropped. The demo data is small, so the email saving looks minor; the gap grows with table size, because a full scan is O(n) while a B-tree lookup is O(log n).
 
 Commands used (`mysql -t ars_db`):
 
 ```sql
+ANALYZE TABLE Flight, User, Booking;
 EXPLAIN SELECT * FROM Flight IGNORE INDEX (idx_flight_departure)
-        WHERE departure_time BETWEEN '2027-09-01' AND '2027-09-30';
-EXPLAIN SELECT * FROM Flight WHERE departure_time BETWEEN '2027-09-01' AND '2027-09-30';
-EXPLAIN SELECT * FROM Passenger IGNORE INDEX (idx_passenger_email, email) WHERE email = 'john.doe@example.com';
-EXPLAIN SELECT * FROM Passenger WHERE email = 'john.doe@example.com';
+        WHERE departure_time BETWEEN '2027-02-01' AND '2027-02-28';
+EXPLAIN SELECT * FROM Flight WHERE departure_time BETWEEN '2027-02-01' AND '2027-02-28';
+EXPLAIN SELECT * FROM User IGNORE INDEX (idx_passenger_email, email) WHERE email = 'passenger@example.com';
+EXPLAIN SELECT * FROM User WHERE email = 'passenger@example.com';
 EXPLAIN SELECT seat_no FROM Booking WHERE flight_id = 1 AND active_seat = '12A';
 ```
 
@@ -156,5 +235,5 @@ EXPLAIN SELECT seat_no FROM Booking WHERE flight_id = 1 AND active_seat = '12A';
 - Every query uses `%s` placeholders. The only dynamic SQL builds a list of `%s` placeholders, never values.
 - Passwords are hashed with Werkzeug (`generate_password_hash`). One-time codes are stored as HMAC hashes with expiry and an attempt limit.
 - JWTs travel in HttpOnly cookies with CSRF double-submit protection. Rate limits apply to the auth endpoints.
-- Admin routes check `Passenger.role = 'ADMIN'` in the database on every request.
+- Admin routes check `User.role = 'ADMIN'` in the database on every request.
 - Database transport: Azure enforces `require_secure_transport`. Setting `DB_SSL_CA` makes the client verify the server certificate.
