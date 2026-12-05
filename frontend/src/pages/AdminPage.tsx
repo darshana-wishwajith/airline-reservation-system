@@ -30,9 +30,7 @@ function FormField({ label, htmlFor, children }: { label: string; htmlFor: strin
   );
 }
 
-/* =========================================================================
-   Types matching the /api/admin/* responses
-========================================================================= */
+// ---- Types for the /api/admin responses ----
 interface AdminFlight {
   flight_id: number;
   aircraft_id: number;
@@ -122,9 +120,7 @@ async function getJson<T>(path: string): Promise<T> {
   return data as T;
 }
 
-/* =========================================================================
-   PAGE
-========================================================================= */
+// ---- Admin page ----
 export default function AdminPage() {
   const user = useRequireUser({ role: "admin" });
   // The section lives in ?view=, read from the router so sidebar links,
@@ -152,9 +148,7 @@ export default function AdminPage() {
   );
 }
 
-/* =========================================================================
-   OVERVIEW: KPIs derived from the live admin endpoints
-========================================================================= */
+// ---- Overview tab: totals worked out from the admin API data ----
 function OverviewView({ onOpen }: { onOpen: (v: View) => void }) {
   const flights = useLoader<AdminFlight[]>("/api/admin/flights");
   const bookings = useLoader<AdminBooking[]>("/api/admin/bookings");
@@ -266,9 +260,7 @@ function Kpi({ Icon, label, value, hint }: { Icon: typeof PlaneTakeoff; label: s
   );
 }
 
-/* =========================================================================
-   Shared table helpers
-========================================================================= */
+// ---- Table helpers ----
 const th = "px-4 py-3 text-left text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400";
 const td = "px-4 py-3 text-sm whitespace-nowrap";
 
@@ -328,9 +320,7 @@ function StatusPill({ status, departed }: { status: string; departed?: boolean }
   );
 }
 
-/* =========================================================================
-   FLIGHTS: Create / Read / Update / Delete (FR-4.1)
-========================================================================= */
+// ---- Flights tab: add, edit and delete flights ----
 function FlightsTab() {
   const { data, error, load } = useLoader<AdminFlight[]>("/api/admin/flights");
   const meta = useLoader<Meta>("/api/admin/meta");
@@ -361,7 +351,7 @@ function FlightsTab() {
       setNotice(body.message);
       await load();
     } catch (err) {
-      // Keep the dialog open so the reason (e.g. flight has bookings) is shown in context
+      // Keep the dialog open so the reason (for example, the flight has bookings) is shown
       setDialogError((err as Error).message);
     } finally {
       setDeleting(null);
@@ -622,9 +612,7 @@ function FlightDialog({
   );
 }
 
-/* =========================================================================
-   ALL BOOKINGS (FR-4.2) with admin cancellation
-========================================================================= */
+// ---- Bookings tab: every booking, with cancel ----
 function BookingsTab() {
   const { data, error, load } = useLoader<AdminBooking[]>("/api/admin/bookings");
   const [filter, setFilter] = useState("");
@@ -794,9 +782,7 @@ function BookingsTab() {
   );
 }
 
-/* =========================================================================
-   ROUTE RANKING (vw_RouteRanking, RANK() window function)
-========================================================================= */
+// ---- Route ranking tab (vw_RouteRanking view) ----
 function RankingTab() {
   const { data, error, load } = useLoader<RouteRank[]>("/api/admin/route-ranking");
   const max = Math.max(1, ...(data ?? []).map((r) => r.seats_booked));
@@ -850,9 +836,7 @@ function RankingTab() {
   );
 }
 
-/* =========================================================================
-   AUDIT LOG (Booking_Audit_Log, written by trg_AfterBookingUpdate)
-========================================================================= */
+// ---- Audit log tab (Booking_Audit_Log table) ----
 function AuditTab() {
   const { data, error, load } = useLoader<AuditEntry[]>("/api/admin/audit-log");
   return (

@@ -35,7 +35,7 @@ import { BrandLockup } from "@/components/brand/Logo";
 import SiteFooter from "@/components/SiteFooter";
 import { useDocumentTitle, useGo } from "@/lib/navigation";
 
-// Sort label mappings for Shadcn Select display
+// Labels for the sort menu
 const SORT_LABELS: Record<string, string> = {
   price_asc: "Price: Lowest to Highest",
   price_desc: "Price: Highest to Lowest",
@@ -65,7 +65,7 @@ export interface AirportItem {
   name: string;
 }
 
-// Global active airports in the SkyTrust airline network
+// Airports shown in the search form
 const AVAILABLE_AIRPORTS: AirportItem[] = [
   { code: "CMB", city: "Colombo", name: "Bandaranaike International Airport" },
   { code: "JFK", city: "New York", name: "John F. Kennedy International Airport" },
@@ -79,7 +79,7 @@ const AVAILABLE_AIRPORTS: AirportItem[] = [
   { code: "YYZ", city: "Toronto", name: "Pearson International Airport" },
 ];
 
-// Formatting helper: format 24h time in UTC
+// Time as 24-hour HH:mm (UTC)
 function formatTimeOnly(isoDateString?: string) {
   if (!isoDateString) return "--:--";
   try {
@@ -95,7 +95,7 @@ function formatTimeOnly(isoDateString?: string) {
   }
 }
 
-// Formatting helper: format short date (e.g. "Sun, Oct 25")
+// Short date, for example "Sun, Oct 25"
 function formatDateOnly(isoDateString?: string) {
   if (!isoDateString) return "";
   try {
@@ -111,7 +111,7 @@ function formatDateOnly(isoDateString?: string) {
   }
 }
 
-// Formatting helper: calculate real flight duration string (e.g. "7h 25m")
+// Flight time, for example "7h 25m"
 function calculateDuration(dep?: string, arr?: string) {
   if (!dep || !arr) return "Direct";
   try {
@@ -129,7 +129,7 @@ function calculateDuration(dep?: string, arr?: string) {
   }
 }
 
-// Helper to format YYYY-MM-DD for date picker button
+// Date shown on the date picker button
 function formatDateDisplay(dateStr: string) {
   if (!dateStr) return "";
   try {
@@ -147,9 +147,7 @@ function formatDateDisplay(dateStr: string) {
   }
 }
 
-/* =========================================================================
-   AIRPORT COMBOBOX (SEARCH & SELECT USING SHADCN INPUT)
-========================================================================= */
+// ---- Airport picker (type to search) ----
 interface AirportComboboxProps {
   label: string;
   value: string;
@@ -224,7 +222,6 @@ function AirportCombobox({
         </button>
       </div>
 
-      {/* Combobox Dropdown Menu */}
       {isOpen && (
         <div className="absolute top-full left-0 right-0 mt-1.5 z-50 max-h-64 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl p-1.5 backdrop-blur-xl animate-in fade-in-50 zoom-in-95 duration-150">
           <div className="px-2 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 mb-1 flex justify-between items-center">
@@ -284,9 +281,7 @@ function AirportCombobox({
   );
 }
 
-/* =========================================================================
-   SHADCN CALENDAR POPOVER DATE PICKER
-========================================================================= */
+// ---- Date picker ----
 interface ShadcnDatePickerProps {
   value: string; // YYYY-MM-DD
   onChange: (val: string) => void;
@@ -468,15 +463,13 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
   );
 }
 
-/* =========================================================================
-   MAIN FLIGHT DISCOVERY & SEARCH RESULTS COMPONENT (/flights)
-========================================================================= */
+// ---- Flight search page (/flights) ----
 export default function FlightDiscoveryPage() {
   useDocumentTitle("Search flights · SkyTrust Airlines");
   const go = useGo();
   const { theme, setTheme } = useTheme();
 
-  // Helper to safely extract initial query parameter values
+  // Read a value from the page URL (for example ?origin=CMB)
   const getInitialParam = (param: string) => {
     if (typeof window === "undefined") return "";
     return new URLSearchParams(window.location.search).get(param) || "";
@@ -491,25 +484,25 @@ export default function FlightDiscoveryPage() {
     return found ? `${found.city} (${found.code})` : val.toUpperCase();
   };
 
-  // Search Filter State (lazily initialized from URL query parameters)
+  // Search filters, starting from the values in the URL
   const [origin, setOrigin] = useState(() => getInitialAirport("origin"));
   const [destination, setDestination] = useState(() => getInitialAirport("destination"));
   const [departureDate, setDepartureDate] = useState(() => getInitialParam("date") || new Date().toISOString().slice(0, 10));
   const [isSwapping, setIsSwapping] = useState(false);
 
-  // Sorting State
+  // Sort order
   const [sortBy, setSortBy] = useState<"price_asc" | "price_desc" | "departure_asc" | "seats_desc">("price_asc");
 
-  // Layout View Mode (defaults to 'list' as primary discovery view)
+  // List or grid view (list by default)
   const [viewMode, setViewMode] = useState<"grid" | "list">("list");
 
-  // Flight Data State
+  // Flights from the API
   const [flights, setFlights] = useState<FlightSchedule[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Baggage Policy Modal State
+  // Baggage fee calculator
   const [isBaggageModalOpen, setIsBaggageModalOpen] = useState(false);
   const [baggageWeight, setBaggageWeight] = useState(24);
 
@@ -518,7 +511,7 @@ export default function FlightDiscoveryPage() {
   const excessWeight = Math.max(0, baggageWeight - freeAllowance);
   const localSurcharge = excessWeight * excessRatePerKg;
 
-  // The authoritative fee comes from the MySQL function CalculateBaggageFee()
+  // The real fee comes from the CalculateBaggageFee() SQL function
   const [dbBaggageFee, setDbBaggageFee] = useState<number | null>(null);
   useEffect(() => {
     if (!isBaggageModalOpen) return;
@@ -532,21 +525,21 @@ export default function FlightDiscoveryPage() {
         });
         if (res.ok) setDbBaggageFee((await res.json()).fee);
       } catch {
-        // keep the local estimate
+        // Keep the estimate worked out in the browser
       }
     }, 250);
     return () => clearTimeout(timer);
   }, [baggageWeight, isBaggageModalOpen]);
   const baggageSurcharge = dbBaggageFee ?? localSurcharge;
 
-  // Parse IATA code helper
+  // Get the airport code from the text
   const parseCode = (val: string) => {
     if (!val) return "";
     const match = val.match(/\(([A-Z]{3})\)/);
     return match ? match[1] : val.trim().toUpperCase().slice(0, 3);
   };
 
-  // Fetch upcoming flights from the Flask API (vw_PublicFlightSchedule)
+  // Load upcoming flights from the API (vw_PublicFlightSchedule view)
   useEffect(() => {
     let isMounted = true;
     const loadFlights = async () => {
@@ -583,7 +576,7 @@ export default function FlightDiscoveryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [origin, destination, reloadKey]);
 
-  // Theme toggle helper
+  // Switch between light and dark theme
   const isDark =
     theme === "dark" ||
     (theme === "system" &&
@@ -594,7 +587,7 @@ export default function FlightDiscoveryPage() {
     setTheme(isDark ? "light" : "dark");
   };
 
-  // Swap Origin and Destination
+  // Swap origin and destination
   const handleSwapAirports = () => {
     setIsSwapping(true);
     const temp = origin;
@@ -603,7 +596,7 @@ export default function FlightDiscoveryPage() {
     setTimeout(() => setIsSwapping(false), 300);
   };
 
-  // Handle Search Submission
+  // Run the search
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setReloadKey((k) => k + 1);
@@ -617,7 +610,7 @@ export default function FlightDiscoveryPage() {
     setReloadKey((k) => k + 1);
   };
 
-  // Sorted Flights
+  // Flights in the chosen sort order
   const sortedFlights = useMemo(() => {
     const list = [...flights];
     switch (sortBy) {
@@ -638,15 +631,11 @@ export default function FlightDiscoveryPage() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200 selection:bg-blue-500/20 selection:text-blue-600">
-      {/* =========================================================================
-          ZONE 1: CLEAN STICKY GLOBAL NAVIGATION BAR (sticky top-0 z-40)
-      ========================================================================= */}
+      {/* Top navigation bar */}
       <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-white/80 dark:bg-[#0B0F19]/80 border-b border-slate-200/80 dark:border-slate-800/80 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          {/* Brand Identity */}
           <BrandLockup />
 
-          {/* Action Cluster */}
           <div className="flex items-center gap-3">
             <button
               onClick={toggleTheme}
@@ -673,11 +662,8 @@ export default function FlightDiscoveryPage() {
         </div>
       </header>
 
-      {/* =========================================================================
-          ZONE 2: CENTERED SEARCH HUD (relative z-30)
-      ========================================================================= */}
+      {/* Search form */}
       <section className="relative z-30 pt-10 pb-12">
-        {/* Background Ambient Glowing Orbs Container */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
           <div className="absolute -top-20 left-1/4 w-[500px] h-[500px] rounded-full bg-gradient-to-br from-blue-600/20 via-sky-400/10 to-transparent blur-3xl" />
           <div className="absolute top-10 right-1/4 w-[450px] h-[450px] rounded-full bg-gradient-to-bl from-indigo-600/20 via-blue-500/10 to-transparent blur-3xl" />
@@ -690,7 +676,6 @@ export default function FlightDiscoveryPage() {
           >
             <form onSubmit={handleSearchSubmit} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-                {/* Origin Combobox */}
                 <div className="md:col-span-4">
                   <AirportCombobox
                     label="From"
@@ -701,7 +686,6 @@ export default function FlightDiscoveryPage() {
                   />
                 </div>
 
-                {/* Swap Airports Button */}
                 <div className="md:col-span-1 flex justify-center md:pt-5">
                   <button
                     type="button"
@@ -715,7 +699,6 @@ export default function FlightDiscoveryPage() {
                   </button>
                 </div>
 
-                {/* Destination Combobox */}
                 <div className="md:col-span-4">
                   <AirportCombobox
                     label="To"
@@ -726,7 +709,6 @@ export default function FlightDiscoveryPage() {
                   />
                 </div>
 
-                {/* Departure Date Picker */}
                 <div className="md:col-span-3">
                   <ShadcnDatePicker
                     value={departureDate}
@@ -735,7 +717,6 @@ export default function FlightDiscoveryPage() {
                 </div>
               </div>
 
-              {/* Bottom Row: Quick Airport Badges & Search Button */}
               <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
                   <span className="font-medium mr-1">Direct Routes:</span>
@@ -785,11 +766,8 @@ export default function FlightDiscoveryPage() {
         </div>
       </section>
 
-      {/* =========================================================================
-          ZONE 3: RESULTS SECTION & SHADCN CONTROLS (relative z-10)
-      ========================================================================= */}
+      {/* Results */}
       <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-24">
-        {/* Results header, view mode toggle and sort */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 mb-8 border-b border-slate-200/70 dark:border-slate-800/70">
           <div>
             <div className="flex items-center gap-3">
@@ -805,9 +783,7 @@ export default function FlightDiscoveryPage() {
             </p>
           </div>
 
-          {/* Right Action Controls: View Mode (Grid vs List) + Shadcn Select Sort */}
           <div className="flex items-center gap-3 self-start md:self-auto flex-wrap">
-            {/* Grid / List Mode Toggle */}
             <div className="h-[38px] flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
               <button
                 type="button"
@@ -837,7 +813,6 @@ export default function FlightDiscoveryPage() {
               </button>
             </div>
 
-            {/* Shadcn UI Select for Sorting - Theme colors and 38px sizing matched with toggle */}
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
                 <ArrowUpDown className="w-3.5 h-3.5" />
@@ -865,7 +840,7 @@ export default function FlightDiscoveryPage() {
           </div>
         </div>
 
-        {/* Results Body: Loading Skeletons, Empty State, or Scheduled Flights */}
+        {/* Loading, no results, or the flight list */}
         {isLoading ? (
           viewMode === "grid" ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
@@ -937,9 +912,7 @@ export default function FlightDiscoveryPage() {
             </button>
           </div>
         ) : viewMode === "grid" ? (
-          /* =====================================================================
-             GRID VIEW: 100% CONSISTENT WITH LANDING PAGE SCHEDULED ROUTE CARDS
-          ===================================================================== */
+          // ---- Grid view ----
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
             {sortedFlights.map((flight) => {
               const isSoldOut = flight.remaining_seats === 0;
@@ -952,13 +925,11 @@ export default function FlightDiscoveryPage() {
                   className="group relative rounded-2xl p-6 bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 hover:border-blue-500/40 dark:hover:border-blue-500/40 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between"
                 >
                   <div>
-                    {/* Top Bar: Flight Number & Seat Availability Pill */}
                     <div className="flex items-center justify-between gap-2 mb-4">
                       <span className="text-xs font-mono font-bold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-200/60 dark:border-slate-700/60">
                         {flight.flight_number || `#FL-${flight.flight_id}`}
                       </span>
 
-                      {/* Seat Availability Pill */}
                       {isSoldOut ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800">
                           <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
@@ -982,10 +953,8 @@ export default function FlightDiscoveryPage() {
                       )}
                     </div>
 
-                    {/* Flight Route & Timings Section */}
                     <div className="my-5">
                       <div className="flex items-start justify-between gap-2">
-                        {/* Origin & Departure */}
                         <div className="text-left flex-1 min-w-0">
                           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1 flex items-center gap-1">
                             <PlaneTakeoff className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -1013,7 +982,6 @@ export default function FlightDiscoveryPage() {
                           </div>
                         </div>
 
-                        {/* Center Vector, Flight Duration & Aircraft */}
                         <div className="shrink-0 flex flex-col items-center justify-center px-1.5 pt-2">
                           <span className="text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300 mb-1 tracking-tight">
                             {calculateDuration(flight.departure_time, flight.arrival_time)}
@@ -1029,7 +997,6 @@ export default function FlightDiscoveryPage() {
                             Direct
                           </span>
 
-                          {/* Aircraft Pill */}
                           <div
                             className="mt-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100/90 dark:bg-slate-800/90 text-[11px] font-medium text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70 max-w-[125px] truncate"
                             title={flight.aircraft_model}
@@ -1039,7 +1006,6 @@ export default function FlightDiscoveryPage() {
                           </div>
                         </div>
 
-                        {/* Destination & Arrival */}
                         <div className="text-right flex-1 min-w-0">
                           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1 flex items-center justify-end gap-1">
                             <span>Arrival</span>
@@ -1070,7 +1036,6 @@ export default function FlightDiscoveryPage() {
                     </div>
                   </div>
 
-                  {/* Bottom Bar: Base Fare & Select Action Button */}
                   <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
@@ -1114,9 +1079,7 @@ export default function FlightDiscoveryPage() {
             })}
           </div>
         ) : (
-          /* =====================================================================
-             LIST VIEW: FULL-WIDTH HORIZONTAL AIRLINE ITINERARY STRIP
-          ===================================================================== */
+          // ---- List view ----
           <div className="space-y-4">
             {sortedFlights.map((flight) => {
               const isSoldOut = flight.remaining_seats === 0;
@@ -1128,7 +1091,6 @@ export default function FlightDiscoveryPage() {
                   key={flight.flight_id}
                   className="group relative rounded-2xl p-5 sm:p-6 bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 hover:border-blue-500/40 dark:hover:border-blue-500/40 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
                 >
-                  {/* Left: Flight Number & Aircraft Pill */}
                   <div className="flex items-center gap-3.5 lg:w-52 shrink-0">
                     <div className="w-10 h-10 rounded-xl bg-blue-600/10 dark:bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
                       <Plane className="w-5 h-5 -rotate-45" />
@@ -1148,9 +1110,7 @@ export default function FlightDiscoveryPage() {
                     </div>
                   </div>
 
-                  {/* Center: Integrated Timeline Vector */}
                   <div className="flex-1 flex items-center justify-between gap-4 max-w-2xl">
-                    {/* Departure Info */}
                     <div className="text-left min-w-[120px]">
                       <div className="font-mono text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-none">
                         {formatTimeOnly(flight.departure_time)}
@@ -1168,7 +1128,6 @@ export default function FlightDiscoveryPage() {
                       </div>
                     </div>
 
-                    {/* Vector Center */}
                     <div className="flex-1 px-2 flex flex-col items-center justify-center">
                       <span className="text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300 mb-1">
                         {calculateDuration(flight.departure_time, flight.arrival_time)}
@@ -1185,7 +1144,6 @@ export default function FlightDiscoveryPage() {
                       </span>
                     </div>
 
-                    {/* Arrival Info */}
                     <div className="text-right min-w-[120px]">
                       <div className="font-mono text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-none">
                         {formatTimeOnly(flight.arrival_time)}
@@ -1204,9 +1162,7 @@ export default function FlightDiscoveryPage() {
                     </div>
                   </div>
 
-                  {/* Right: Seat Status, Single-Row Fare, and CTA */}
                   <div className="flex items-center justify-between lg:justify-end gap-4 sm:gap-6 pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800 shrink-0 lg:pl-6 lg:border-l lg:border-slate-200/60 dark:lg:border-slate-800/60">
-                    {/* Single Row: Telemetry Pill + Single-Row Fare */}
                     <div className="flex items-center gap-3.5 sm:gap-4 flex-wrap sm:flex-nowrap">
                       {isSoldOut ? (
                         <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800 whitespace-nowrap">
@@ -1229,7 +1185,6 @@ export default function FlightDiscoveryPage() {
                         </span>
                       )}
 
-                      {/* Fare on a strict single row without line breaking */}
                       <div className="flex items-baseline gap-1 whitespace-nowrap">
                         <span className="font-mono text-2xl sm:text-3xl font-black text-slate-900 dark:text-white leading-none">
                           $
@@ -1243,7 +1198,6 @@ export default function FlightDiscoveryPage() {
                       </div>
                     </div>
 
-                    {/* Select CTA */}
                     {isSoldOut ? (
                       <button
                         disabled
@@ -1271,9 +1225,7 @@ export default function FlightDiscoveryPage() {
         )}
       </section>
 
-      {/* =========================================================================
-          ZONE 5: BAGGAGE POLICY MODAL (TRIGGERABLE FROM ANY PAGE)
-      ========================================================================= */}
+      {/* Baggage fee calculator */}
       {isBaggageModalOpen && (
         <div
           role="dialog"
@@ -1400,9 +1352,7 @@ export default function FlightDiscoveryPage() {
         </div>
       )}
 
-      {/* =========================================================================
-          MINIMALIST FOOTER
-      ========================================================================= */}
+      {/* Footer */}
       <SiteFooter onBaggage={() => setIsBaggageModalOpen(true)} />
     </div>
   );

@@ -1,4 +1,4 @@
-# Keep the Python backend image small: the frontend has its own image
+# Files left out of the backend image (the frontend has its own image)
 frontend/
 .git
 .github
@@ -7,4 +7,6 @@ __pycache__/
 .venv
 venv/
 .env
-database/*.mwb*
+database/*.mwb
+database/*.png
+docs/

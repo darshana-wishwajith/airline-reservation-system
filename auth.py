@@ -1,14 +1,17 @@
 """
-Authentication for the Airline Reservation System.
+Accounts and login for the SkyTrust Airline Reservation System.
 
-- Email + password signup with email verification (6-digit code)
-- Login / logout / refresh with JWTs in HttpOnly cookies + CSRF double-submit
-- Sign in with Google (Google Identity Services ID token)
-- Forgot / reset password with hashed, expiring, attempt-limited codes
-- Token revocation via User.token_version (bumped on password change)
-- Rate limiting on every endpoint that can be brute-forced or spammed
+- Sign up with email and password, then confirm the email with a 6-digit code
+- Log in and log out. The login token (JWT) is kept in an HttpOnly cookie,
+  and a CSRF token protects every request that changes data.
+- Sign in with Google
+- Forgot password: a 6-digit code is emailed. Codes are stored hashed,
+  expire after 10 minutes and allow only 5 tries.
+- Changing the password signs out every other device (User.token_version)
+- Rate limits slow down password guessing and spam
 
-Routes live under /api/auth/*. The older /api/<name> paths stay as aliases.
+The routes are under /api/auth/. A few also answer on a shorter path
+(for example /api/login) so older links keep working.
 """
 import hashlib
 import hmac
@@ -47,7 +50,7 @@ IS_DEV = APP_ENV == "development"
 OTP_TTL = timedelta(minutes=10)
 OTP_MAX_ATTEMPTS = 5
 
-# A real hash of a random password: checked when an email is unknown so a
+# Hash of a random password. It is checked when the email is unknown, so a
 # failed login takes the same time whether or not the account exists.
 _DUMMY_HASH = generate_password_hash(secrets.token_urlsafe(16))
 
@@ -56,11 +59,11 @@ _DUMMY_HASH = generate_password_hash(secrets.token_urlsafe(16))
 # Rate limiting
 # ---------------------------------------------------------------------------
 def client_ip():
-    """Real client IP. Vercel puts the visitor's IP first in X-Forwarded-For
-    and Azure appends its own hops after it."""
+    """The visitor's IP address. Behind Vercel and Azure it is the first
+    address in the X-Forwarded-For header."""
     forwarded = request.headers.get("X-Forwarded-For", "")
     ip = forwarded.split(",")[0].strip() if forwarded else (request.remote_addr or "unknown")
-    # Azure may append ":port" to IPv4 addresses
+    # Azure can add ":port" after an IPv4 address
     if ip.count(":") == 1:
         ip = ip.split(":")[0]
     return ip
@@ -75,7 +78,7 @@ limiter = Limiter(key_func=client_ip, storage_uri="memory://", headers_enabled=T
 
 
 # ---------------------------------------------------------------------------
-# Configuration (called from app.py)
+# Setup (called from app.py)
 # ---------------------------------------------------------------------------
 def init_auth(app):
     secret = os.environ.get("JWT_SECRET_KEY") or os.environ.get("FLASK_SECRET_KEY")
@@ -83,7 +86,7 @@ def init_auth(app):
         if not IS_DEV:
             raise RuntimeError(
                 "JWT_SECRET_KEY (or FLASK_SECRET_KEY) must be set. "
-                "Refusing to start with a guessable secret."
+                "The server will not start with a secret that is easy to guess."
             )
         secret = "local-development-only-secret-do-not-use-in-production"
         log.warning("Using the insecure development JWT secret (APP_ENV=development).")
@@ -94,14 +97,15 @@ def init_auth(app):
         JWT_TOKEN_LOCATION=["cookies"],
         JWT_ACCESS_TOKEN_EXPIRES=timedelta(minutes=15),
         JWT_REFRESH_TOKEN_EXPIRES=timedelta(days=7),
-        # First-party cookies (the frontend proxies /api through Vercel)
+        # The website and /api are on the same domain, so Lax cookies work
         JWT_COOKIE_SAMESITE="Lax",
         JWT_COOKIE_SECURE=os.environ.get("JWT_COOKIE_SECURE", "false").lower() == "true",
-        # Keep users signed in across browser restarts until the refresh token expires
+        # Stay signed in after the browser is closed, until the refresh token expires
         JWT_SESSION_COOKIE=False,
-        # Refresh token is only ever sent to the auth endpoints
+        # The refresh token cookie is only sent to the /api/auth/ routes
         JWT_REFRESH_COOKIE_PATH="/api/auth/",
-        # CSRF double-submit: JS reads csrf_access_token and sends X-CSRF-TOKEN
+        # CSRF protection: the React app reads the csrf_access_token cookie
+        # and sends it back in the X-CSRF-TOKEN header
         JWT_COOKIE_CSRF_PROTECT=True,
     )
 
@@ -109,8 +113,8 @@ def init_auth(app):
 
     @jwt.token_in_blocklist_loader
     def token_revoked(_jwt_header, jwt_payload):
-        """A token is revoked when the passenger's token_version has moved on
-        (password changed/reset) or the account no longer exists."""
+        """A token stops working when the password was changed or reset
+        (token_version went up) or the account was deleted."""
         conn = get_db_connection()
         cursor = conn.cursor()
         try:
@@ -174,7 +178,7 @@ def validate_password(password):
 
 
 def validate_profile_fields(data, require_identity_docs=True):
-    """Return (cleaned_dict, error_message)."""
+    """Check name, mobile and passport. Returns (cleaned values, error message)."""
     first_name = str(data.get("first_name", "")).strip()
     last_name = str(data.get("last_name", "")).strip()
     mobile = re.sub(r"[\s-]", "", str(data.get("mobile", "")))
@@ -197,7 +201,7 @@ def _otp_hash(user_id, purpose, code):
 
 
 def issue_otp(cursor, user_id, purpose):
-    """Create a new 6-digit code, store only its hash, return the code."""
+    """Make a new 6-digit code, save only its hash, and return the code."""
     code = f"{secrets.randbelow(1_000_000):06d}"
     cursor.execute(
         "UPDATE User SET otp_hash = %s, otp_purpose = %s, otp_expiry = %s, otp_attempts = 0 WHERE id = %s",
@@ -207,8 +211,8 @@ def issue_otp(cursor, user_id, purpose):
 
 
 def check_otp(conn, cursor, user, purpose, code):
-    """Validate a code for `user` (a dict row). Counts failed attempts.
-    Returns True on success (and clears the code)."""
+    """Check a code the user typed. Wrong codes are counted.
+    Returns True if it is correct (the code is then cleared)."""
     code = str(code or "").strip()
     usable = (
         user.get("otp_hash")
@@ -251,7 +255,7 @@ def send_email(recipient, subject, body):
         try:
             smtp.login(sender, password)
         except (smtplib.SMTPAuthenticationError, smtplib.SMTPServerDisconnected) as exc:
-            # Gmail hangs up (instead of replying 535) when an app password is wrong
+            # Gmail closes the connection when the app password is wrong
             raise RuntimeError(
                 "Gmail rejected SMTP_EMAIL / SMTP_PASSWORD. Use a 16-letter App Password "
                 "created for that same Google account (2-Step Verification must be on)."
@@ -296,7 +300,8 @@ def _public_user(user):
 
 
 def admin_required(fn):
-    """Allow the route only for a signed-in User whose role is ADMIN (FR-1.3)."""
+    """Only lets a signed-in user whose role is ADMIN use the route.
+    The role is read from the database on every request."""
     @wraps(fn)
     @jwt_required()
     def wrapper(*args, **kwargs):
@@ -327,7 +332,7 @@ def _fetch_user(cursor, *, user_id=None, email=None, google_sub=None):
 
 
 def _login_response(user, status=200, message=None):
-    """Set fresh access + refresh cookies for this passenger."""
+    """Sign the user in: set new access and refresh token cookies."""
     claims = {"tv": user.get("token_version", 0)}
     response = jsonify({
         "status": "Success",
@@ -383,7 +388,8 @@ def signup():
 
         password_hash = generate_password_hash(password)
         if existing:
-            # An unverified signup can be replaced: only the real owner can verify it
+            # An account that was never verified can be signed up again,
+            # because only the real owner of the email can verify it
             cursor.execute(
                 """UPDATE User SET password_hash = %s, first_name = %s, last_name = %s,
                    mobile = %s, passport = %s, email_verified = 0 WHERE id = %s""",
@@ -495,7 +501,7 @@ def login():
 @limiter.limit("5 per minute; 20 per hour")
 @limiter.limit("5 per minute; 20 per hour", key_func=email_key)
 def admin_login():
-    """Separate sign-in for staff: only ADMIN accounts get a session here."""
+    """Login for the admin console. Only ADMIN accounts can sign in here."""
     return _password_login(admin_portal=True)
 
 
@@ -521,8 +527,8 @@ def _password_login(admin_portal):
         password_ok = check_password_hash(stored_hash, password)
         is_admin = bool(user) and user.get("role") == "ADMIN"
 
-        # The admin door gives the same answer for a wrong password and for a
-        # passenger account, so it never reveals which emails belong to staff.
+        # The admin login gives the same answer for a wrong password and for a
+        # passenger account, so it doesn't reveal which emails belong to admins.
         if not user or not user["password_hash"] or not password_ok or (admin_portal and not is_admin):
             message = "Incorrect administrator credentials." if admin_portal else "Incorrect email or password."
             return jsonify({"error": message, "code": "invalid_credentials"}), 401
@@ -546,7 +552,8 @@ def _password_login(admin_portal):
 
 
 def _verify_google_credential():
-    """Checks the Google ID token in the request. Returns (info, None) or (None, error response)."""
+    """Check the Google sign-in token sent by the browser.
+    Returns (Google account info, None) or (None, error response)."""
     client_id = os.environ.get("GOOGLE_CLIENT_ID")
     if not client_id:
         return None, (jsonify({"error": "Google sign-in is not configured on the server."}), 503)
@@ -590,8 +597,8 @@ def google_login():
             existing = _fetch_user(cursor, email=email)
             if existing:
                 # Link Google to the existing account. If that account never
-                # verified its email, its password was never proven to belong
-                # to this person, so it is removed.
+                # verified its email, we can't be sure its password was set by
+                # this person, so the password is removed.
                 if existing["email_verified"]:
                     cursor.execute("UPDATE User SET google_sub = %s WHERE id = %s", (google_sub, existing["id"]))
                 else:
@@ -612,7 +619,7 @@ def google_login():
 
         conn.commit()
         if user.get("role") == "ADMIN":
-            # Staff accounts only sign in through the admin console
+            # Admin accounts must use the admin console login
             return jsonify(ADMIN_ACCOUNT_ERROR), 403
         return _login_response(user, message=f"Welcome, {user['first_name']}!")
     except Error:
@@ -628,9 +635,9 @@ def google_login():
 def admin_google_login():
     """Google sign-in for the admin console.
 
-    Never creates an account: the Google identity must already belong to an
-    ADMIN (by linked Google ID, or by the same verified email, which is then
-    linked). Any other Google account gets the same generic refusal.
+    It never creates an account. The Google account must already belong to
+    an ADMIN user (already linked, or with the same verified email, which is
+    then linked). Any other Google account is refused.
     """
     info, failure = _verify_google_credential()
     if failure:
@@ -694,7 +701,7 @@ def refresh():
 @auth_bp.route("/auth/logout", methods=["POST"])
 @auth_bp.route("/logout", methods=["POST"])
 def logout():
-    # No login required: clearing cookies must also work for expired sessions
+    # No login needed, so an expired session can still sign out
     response = jsonify({"status": "Success", "message": "You have been signed out."})
     unset_jwt_cookies(response)
     return response, 200
@@ -724,8 +731,9 @@ def me():
 @limiter.limit("10 per minute")
 @jwt_required()
 def update_profile():
-    """Update name and mobile; also sets passport (required for Google users
-    before their first booking). Passport can only be set while empty."""
+    """Update name and mobile, and add a passport number if there is none yet.
+    Google accounts need a passport before their first booking.
+    Once saved, the passport number can't be changed."""
     data = _json()
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -771,7 +779,8 @@ def update_profile():
 @limiter.limit("3 per 15 minutes", key_func=email_key)
 def forgot_password():
     email = _clean_email(_json().get("email"))
-    # Same answer whether or not the account exists (no account enumeration)
+    # Same answer whether or not the account exists, so it can't be used
+    # to find out which emails have accounts
     generic = jsonify({
         "status": "Success",
         "message": "If an account exists for that email, we've sent a 6-digit reset code.",
@@ -824,7 +833,7 @@ def reset_password():
             conn.rollback()
             return jsonify({"error": GENERIC_CODE_ERROR, "code": "invalid_code"}), 400
 
-        # Reset proves email ownership; every existing session is signed out
+        # The code proves the user owns the email. Every session is signed out.
         cursor.execute(
             """UPDATE User SET password_hash = %s, email_verified = 1,
                token_version = token_version + 1 WHERE id = %s""",
@@ -862,7 +871,8 @@ def change_password():
             conn.rollback()
             return jsonify({"error": "Profile not found."}), 404
 
-        # Google-only accounts may set a first password without a current one
+        # A Google-only account has no password yet, so it can set one without
+        # entering a current password
         if user["password_hash"]:
             if not isinstance(current_password, str) or not check_password_hash(user["password_hash"], current_password):
                 conn.rollback()
@@ -874,7 +884,7 @@ def change_password():
         )
         conn.commit()
 
-        # Other devices are signed out; keep this one signed in with new tokens
+        # Other devices are signed out; this one gets new tokens and stays signed in
         user["token_version"] += 1
         user["password_hash"] = "set"
         return _login_response(user, message="Password changed. Other devices have been signed out.")

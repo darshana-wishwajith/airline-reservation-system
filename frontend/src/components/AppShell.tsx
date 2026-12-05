@@ -73,9 +73,9 @@ const NAV: Record<Portal, { section: string; items: NavItem[] }[]> = {
 };
 
 /**
- * Signed-in portal frame: a persistent sidebar (drawer on mobile) with the
- * portal's sections, the signed-in user and sign-out, plus a slim top bar
- * that names the current page.
+ * Layout for signed-in pages: a sidebar (a slide-out menu on phones) with
+ * the page links, the signed-in user and sign-out, and a top bar with the
+ * page name.
  */
 export function AppShell({
   portal,
@@ -199,12 +199,12 @@ export function AppShell({
         Skip to content
       </a>
 
-      {/* Desktop sidebar */}
+      {/* Sidebar (large screens) */}
       <aside className="hidden lg:block fixed inset-y-0 left-0 z-30 w-64 border-r border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-950">
         {sidebar}
       </aside>
 
-      {/* Mobile drawer */}
+      {/* Slide-out menu (phones) */}
       {drawerOpen && (
         <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Navigation">
           <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} />
@@ -271,7 +271,7 @@ export function PageHeader({
   );
 }
 
-/** Frosted glass card used by the dashboard, profile and admin pages. */
+/** Card used by the dashboard, profile and admin pages. */
 export function GlassCard({ className = "", children }: { className?: string; children: ReactNode }) {
   return (
     <div
@@ -292,8 +292,8 @@ export function FullPageSpinner() {
 
 /**
  * Guards a portal page and returns the user once allowed in.
- * - signed out → the matching sign-in page
- * - "admin" pages reject passengers; "passenger" pages send staff to the admin console
+ * - signed out: sent to the matching sign-in page
+ * - "admin" pages turn away passengers; "passenger" pages send admins to the admin console
  */
 export function useRequireUser(options: { role?: "passenger" | "admin" | "any" } = {}): AuthUser | null {
   const { user, loading, signingOut } = useAuth();

@@ -1,9 +1,8 @@
 import { useId } from "react";
 
 /**
- * SkyTrust mark: a protective shield ("Trust") with two contrail ribbons
- * climbing through it towards the upper right ("Sky"). The ribbons also read
- * as a stylised S. Designed on a 48px grid and legible down to 16px.
+ * SkyTrust logo: a shield ("Trust") with two flight trails ("Sky") going up
+ * to the right. The trails also look like the letter S.
  */
 export function LogoMark({ className = "h-10 w-10", title }: { className?: string; title?: string }) {
   const gradient = useId();
@@ -27,7 +26,7 @@ export function LogoMark({ className = "h-10 w-10", title }: { className?: strin
   );
 }
 
-/** Mark + "SkyTrust / AIRLINES" wordmark. `tag` replaces AIRLINES (e.g. "ADMIN CONSOLE"). */
+/** Logo with the "SkyTrust / AIRLINES" text. `tag` replaces AIRLINES (for example "ADMIN CONSOLE"). */
 export function BrandLockup({
   href = "/",
   tag = "Airlines",

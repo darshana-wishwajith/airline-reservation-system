@@ -1,70 +1,58 @@
-name: CI/CD Pipeline for Airline Reservation System on Azure - Docker Build and Push
+name: Deploy to Azure (database update, then Docker image)
+
+# Runs on every push to the main branch:
+#   1. updates the Azure MySQL database with the scripts in database/
+#   2. builds the backend Docker image and pushes it to Docker Hub.
+#      Azure App Service then pulls the new image.
 
 on:
   push:
     branches:
       - main
 
-jobs: 
+jobs:
   build-and-push:
     runs-on: ubuntu-latest
-    
-    # INDENTATION FIXED: 'steps' is now indented under 'build-and-push'
-    steps:
-      #step 01
-      - name: Check out the repository
-        uses: actions/checkout@v3 # Updated to v3 to avoid deprecation warnings
 
-      #step 02
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v3
+
       - name: Log in to Docker Hub
         uses: docker/login-action@v2
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      #step 03 - migrate the database BEFORE the new backend image goes live
-      - name: Deploy Database Schema
+      # Update the database before the new backend goes live.
+      # The scripts never delete data, so they are safe to run on every deploy.
+      - name: Update the database
         env:
           MYSQL_PWD: ${{ secrets.DB_PASSWORD }}
         run: |
           set -euo pipefail
           DB="mysql -h ars-db-server.mysql.database.azure.com -u ars_admin --ssl-mode=REQUIRED ars_db"
 
-          # Rename Passenger to User first, so 01 never creates a second, empty User table
-          $DB < ./database/00_rename_user_table.sql
-
-          # Create any missing tables (never drops existing data)
+          # Create any tables that are missing
           $DB < ./database/01_schema.sql
 
-          # Load sample data only into an empty database, so real users and bookings are kept
+          # Reference data (airports, aircraft, cabin classes, refund policy):
+          # only loaded into an empty database
           AIRPORTS=$($DB -N -s -e "SELECT COUNT(*) FROM Airport;")
           if [ "$AIRPORTS" -eq 0 ]; then
-            echo "Empty database: loading seed data"
+            echo "Empty database: loading reference data"
             $DB < ./database/02_seed.sql
           else
-            echo "Database already has data ($AIRPORTS airports): skipping seed"
+            echo "Database already has data ($AIRPORTS airports): skipping reference data"
           fi
 
-          # Views, triggers, procedures and indexes (safe to re-run)
+          # Views, functions, procedures and triggers (dropped and created again)
           $DB < ./database/03_logic.sql
 
-          # Auth columns: Google sign-in, email verification, hashed codes (safe to re-run)
-          $DB < ./database/04_auth_migration.sql
+          # 04_flight_schedule.sql and 05_demo_accounts.sql hold demo data.
+          # They are loaded automatically only on a new local Docker database.
 
-          # Seat integrity index, audit log + trigger, admin role (safe to re-run)
-          $DB < ./database/05_integrity_admin.sql
-
-          # Cabin classes and the price charged per seat (safe to re-run)
-          $DB < ./database/06_booking_pricing.sql
-
-          # Wallet ledger, refund policy and refund-on-cancel procedure (safe to re-run)
-          $DB < ./database/07_wallet_refunds.sql
-          # 08_flight_schedule.sql and 09_demo_accounts.sql are loaded only by the manual
-          # "Reset live data" workflow, never by a normal deploy.
-          
-
-      #step 04 - pushing the image triggers the Azure webhook deploy
-      - name: Build and Push Docker image # ADDED MISSING NAME HERE
+      - name: Build and push the backend Docker image
         uses: docker/build-push-action@v4
         with:
           context: .

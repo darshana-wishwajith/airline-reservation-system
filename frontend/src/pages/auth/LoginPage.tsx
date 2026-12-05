@@ -19,7 +19,7 @@ function redirectTarget() {
   return safeRedirect(new URLSearchParams(window.location.search).get("redirect"), "/dashboard");
 }
 
-/** Where a signed-in user belongs: staff → console; passengers finish their profile first. */
+/** Where to send a signed-in user: admins go to the console; passengers complete their profile first. */
 export function targetAfterLogin(user: AuthUser) {
   if (user.is_admin) return "/admin";
   const target = redirectTarget();
