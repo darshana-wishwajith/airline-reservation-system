@@ -31,6 +31,15 @@ ICT 2308 Database Systems mini project. A database-centric 3-tier web applicatio
 
 ## Architecture
 
+![SkyTrust system architecture: local Docker Compose development, GitHub Actions CI/CD, and production on Vercel, Docker Hub and Microsoft Azure](docs/architecture/system-architecture.png)
+
+The diagram follows the code from local development to production:
+1. **Local:** `docker compose up -d` starts three containers (React frontend, Flask backend, MySQL database).
+2. **CI/CD:** work on `dev` is merged into `main` through a pull request. GitHub Actions then updates the Azure database, builds the backend Docker image and pushes it to Docker Hub.
+3. **Production:** Vercel redeploys the frontend automatically, Azure App Service pulls the new backend image, and the backend talks to Azure Database for MySQL over TLS.
+
+### Application layers
+
 ```mermaid
 graph TD
     subgraph Presentation [1. Presentation layer]
@@ -164,6 +173,6 @@ docker-compose.yml   Local setup: MySQL + backend + frontend
 .env.example         List of optional settings (copy to .env)
 database/            SQL scripts 01-05 and the ER diagram
 frontend/            React app (pages/, routes/, components/, lib/)
-docs/                Database documentation (Markdown + PDF), README thumbnail
+docs/                Database documentation (Markdown + PDF), architecture diagram, README thumbnail
 resources.txt        Technologies, dependencies, how to run, demo logins
 ```
