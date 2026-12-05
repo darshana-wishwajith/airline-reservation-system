@@ -2,10 +2,10 @@
 -- 09 - Demo accounts for a fresh LOCAL install (idempotent)
 --      passenger@example.com  (role PASSENGER)
 --      admin@example.com      (role ADMIN)
--- Passwords are published in resources.txt, so this script runs only on
--- new local databases (docker-compose initdb) and after a local reset.
--- It is NEVER run against the live database. Each account is added only
--- if its email is missing.
+-- Passwords are published in resources.txt. Loaded on new local databases
+-- (docker-compose initdb), after a local reset, and on the live database
+-- only through the manual "Reset live data" workflow (never by the normal
+-- deploy). Each account is added only if its email is missing.
 -- =====================================================================
 USE ars_db;
 

@@ -59,8 +59,8 @@ jobs:
 
           # Wallet ledger, refund policy and refund-on-cancel procedure (safe to re-run)
           $DB < ./database/07_wallet_refunds.sql
-          # 08_flight_schedule.sql is loaded only by the manual "Reset live data" workflow.
-          # 09_demo_accounts.sql (logins published in resources.txt) is never run against production.
+          # 08_flight_schedule.sql and 09_demo_accounts.sql are loaded only by the manual
+          # "Reset live data" workflow, never by a normal deploy.
           
 
       #step 04 - pushing the image triggers the Azure webhook deploy

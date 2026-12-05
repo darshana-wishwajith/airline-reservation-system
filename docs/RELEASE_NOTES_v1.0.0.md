@@ -64,8 +64,8 @@ First public release of SkyTrust, an airline reservation system built for the IC
 
 - Frontend on Vercel, backend on Azure App Service, database on Azure Database for MySQL. GitHub Actions builds and deploys on every push.
 - Each deploy runs `00` (rename `Passenger` to `User`), `01` and `03` to `07`. They are safe to re-run and never wipe existing data. Migration `06` fills in prices for bookings made before this release, and `07` adds the wallet tables and refund policy.
-- New installs load `08_flight_schedule.sql` (90 flights, December 2026 to May 2027). Local installs also run `09_demo_accounts.sql`: a demo passenger and admin account (sign-in details in `resources.txt`), never run in production.
-- The manual **Reset live data** workflow wipes live passengers, flights, bookings and wallet history (admin accounts are kept) and reloads the flight schedule. It runs only when started by hand with a typed confirmation.
+- New installs load `08_flight_schedule.sql` (90 flights, December 2026 to May 2027). `09_demo_accounts.sql` adds a demo passenger and admin account (sign-in details in `resources.txt`); the live site gets them through the manual reset workflow.
+- The manual **Reset live data** workflow wipes all live accounts, flights, bookings and wallet history and reloads the flight schedule and demo accounts. It runs only when started by hand with a typed confirmation.
 - To make someone an administrator: `UPDATE User SET role = 'ADMIN' WHERE email = '<their email>';`
 - Run locally with `docker compose up --build` (see `README.md` and `resources.txt`).
 
