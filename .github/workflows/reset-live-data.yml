@@ -1,9 +1,9 @@
 name: Reset live data (manual)
 
 # Wipes the LIVE database: every booking, audit row, wallet transaction,
-# flight and passenger account. Administrator accounts are kept (wallet
-# set to 0). Then loads the flight schedule from 08_flight_schedule.sql.
-# The demo accounts (09_demo_accounts.sql) are never loaded here.
+# flight and user account (passengers and admins). Then loads the flight
+# schedule (08_flight_schedule.sql) and the demo passenger and admin
+# accounts (09_demo_accounts.sql), so live matches a fresh local install.
 # Runs only when started by hand from the Actions tab, with the exact
 # confirmation phrase.
 
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type WIPE LIVE DATA to delete all live passengers, flights, bookings and wallet history'
+        description: 'Type WIPE LIVE DATA to delete all live users, flights, bookings and wallet history'
         required: true
         type: string
 
@@ -32,7 +32,7 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      - name: Wipe and load the flight schedule
+      - name: Wipe, then load the flight schedule and demo accounts
         env:
           MYSQL_PWD: ${{ secrets.DB_PASSWORD }}
         run: |
@@ -44,7 +44,10 @@ jobs:
           $DB -t -e "$COUNTS"
 
           $DB < ./database/reset_demo_data.sql
+          # reset_demo_data.sql keeps admin accounts; remove them too so only the demo accounts remain
+          $DB -e "DELETE FROM User; ALTER TABLE User AUTO_INCREMENT = 1;"
           $DB < ./database/08_flight_schedule.sql
+          $DB < ./database/09_demo_accounts.sql
           $DB -e "ANALYZE TABLE Flight, User, Booking;" > /dev/null
 
           echo "After:"

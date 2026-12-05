@@ -55,7 +55,7 @@ graph TD
 
 - **Local:** `docker compose` runs MySQL, the Flask API and the Vite dev server. Vite proxies `/api` to Flask.
 - **Production:** the React app is hosted on Vercel, which rewrites `/api/*` to the Flask container on Azure App Service. The database is Azure Database for MySQL (TLS enforced).
-- **CI/CD:** GitHub Actions (`.github/workflows/docker-build.yml`) applies the idempotent SQL scripts to Azure MySQL, then builds and pushes the backend image. A separate, manual workflow (`reset-live-data.yml`) wipes the live data and reloads the flight schedule; it needs a typed confirmation.
+- **CI/CD:** GitHub Actions (`.github/workflows/docker-build.yml`) applies the idempotent SQL scripts to Azure MySQL, then builds and pushes the backend image. A separate, manual workflow (`reset-live-data.yml`) wipes the live data and reloads the flight schedule and demo accounts; it needs a typed confirmation.
 
 ## Database objects
 
@@ -72,7 +72,7 @@ The `User` table holds both passengers and administrators (`User.role`), so it i
 | `database/06_booking_pricing.sql` | `Cabin_Class` table, `SeatCabinCode()` function, per-seat charges on `Booking` (fare, cabin upgrade, fee, baggage, generated `total_price`) |
 | `database/07_wallet_refunds.sql` | `Refund_Policy` and `Wallet_Transaction` tables, `User.wallet_balance`, balance trigger, `RefundPercent()` function, `CancelBookingWithRefund` procedure |
 | `database/08_flight_schedule.sql` | 90 flights on 18 routes (Dec 2026 – May 2027), inserted only when the `Flight` table is empty |
-| `database/09_demo_accounts.sql` | Demo passenger and admin accounts. **Local installs only**, never run in production |
+| `database/09_demo_accounts.sql` | Demo passenger and admin accounts (fresh local installs, and live through the manual reset workflow) |
 | `database/reset_demo_data.sql` | Manual only: deletes all passengers, flights, bookings, audit rows and wallet transactions; admin accounts are kept. Then run `08` (and `09` locally) |
 
 Normalization notes, the ER diagram, every view/procedure/function/trigger and the `EXPLAIN` index evidence are in [docs/database-notes.md](docs/database-notes.md).
