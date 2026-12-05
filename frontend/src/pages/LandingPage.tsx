@@ -47,7 +47,7 @@ export interface AirportItem {
   name: string;
 }
 
-// Available airports in the SkyTrust flight network
+// Airports shown in the search form
 const AVAILABLE_AIRPORTS: AirportItem[] = [
   { code: "CMB", city: "Colombo", name: "Bandaranaike International Airport" },
   { code: "JFK", city: "New York", name: "John F. Kennedy International Airport" },
@@ -62,7 +62,7 @@ const AVAILABLE_AIRPORTS: AirportItem[] = [
 ];
 
 
-// Helper to format HH:mm time
+// Time as HH:mm
 function formatTimeOnly(isoDateString?: string) {
   if (!isoDateString) return "--:--";
   try {
@@ -78,7 +78,7 @@ function formatTimeOnly(isoDateString?: string) {
   }
 }
 
-// Helper to format short date (e.g. "Sun, Oct 25")
+// Short date, for example "Sun, Oct 25"
 function formatDateOnly(isoDateString?: string) {
   if (!isoDateString) return "";
   try {
@@ -94,7 +94,7 @@ function formatDateOnly(isoDateString?: string) {
   }
 }
 
-// Helper to calculate flight duration between departure and arrival
+// Flight time between departure and arrival
 function calculateDuration(dep?: string, arr?: string) {
   if (!dep || !arr) return "Direct";
   try {
@@ -112,7 +112,7 @@ function calculateDuration(dep?: string, arr?: string) {
   }
 }
 
-// Helper to format YYYY-MM-DD into display date
+// Turn YYYY-MM-DD into a readable date
 function formatDateDisplay(dateStr: string) {
   if (!dateStr) return "";
   try {
@@ -130,9 +130,7 @@ function formatDateDisplay(dateStr: string) {
   }
 }
 
-/* =========================================================================
-   AIRPORT COMBOBOX (SEARCH + SELECT DROPDOWN USING SHADCN INPUT)
-========================================================================= */
+// ---- Airport picker (type to search) ----
 interface AirportComboboxProps {
   label: string;
   value: string;
@@ -162,7 +160,7 @@ function AirportCombobox({
     );
   });
 
-  // Close dropdown on outside click
+  // Close the list when clicking outside it
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (
@@ -195,7 +193,6 @@ function AirportCombobox({
           className="h-11 pl-10 pr-9 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 rounded-xl text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-blue-500/80 transition-colors"
           required
         />
-        {/* Toggle Dropdown Chevron Button */}
         <button
           type="button"
           tabIndex={-1}
@@ -211,7 +208,6 @@ function AirportCombobox({
         </button>
       </div>
 
-      {/* Dropdown Menu */}
       {isOpen && (
         <div className="absolute top-full left-0 right-0 mt-1.5 z-50 max-h-64 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl p-1.5 backdrop-blur-xl animate-in fade-in-50 zoom-in-95 duration-150">
           <div className="px-2 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 mb-1 flex justify-between items-center">
@@ -271,9 +267,7 @@ function AirportCombobox({
   );
 }
 
-/* =========================================================================
-   SHADCN CALENDAR POPOVER DATE PICKER
-========================================================================= */
+// ---- Date picker ----
 interface ShadcnDatePickerProps {
   value: string; // YYYY-MM-DD
   onChange: (val: string) => void;
@@ -283,7 +277,7 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Month navigation state
+  // Month shown in the calendar
   const [viewDate, setViewDate] = useState(() => {
     if (value) {
       const [y, m] = value.split("-").map(Number);
@@ -292,7 +286,7 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
     return new Date(2026, 9, 1); // October 2026 default
   });
 
-  // Close calendar popover on outside click
+  // Close the calendar when clicking outside it
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (
@@ -314,7 +308,7 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
     "July", "August", "September", "October", "November", "December",
   ];
 
-  // Calculate calendar grid days
+  // Days to show in the calendar
   const firstDayOfMonth = new Date(year, month, 1).getDay(); // 0 = Sun
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
@@ -362,10 +356,8 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
         </button>
       </div>
 
-      {/* Shadcn-Styled Interactive Calendar Dropdown */}
       {isOpen && (
         <div className="absolute top-full right-0 md:left-0 mt-1.5 z-50 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3.5 backdrop-blur-xl animate-in fade-in-50 zoom-in-95 duration-150">
-          {/* Calendar Header */}
           <div className="flex items-center justify-between mb-3 px-1">
             <span className="text-xs font-bold text-slate-900 dark:text-white">
               {monthNames[month]} {year}
@@ -390,7 +382,6 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
             </div>
           </div>
 
-          {/* Weekday Headers */}
           <div className="grid grid-cols-7 gap-1 text-center mb-1">
             {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
               <span
@@ -402,14 +393,11 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
             ))}
           </div>
 
-          {/* Calendar Days Grid */}
           <div className="grid grid-cols-7 gap-1">
-            {/* Empty slots for start day */}
             {Array.from({ length: firstDayOfMonth }).map((_, i) => (
               <div key={`empty-${i}`} className="h-8 w-8" />
             ))}
 
-            {/* Month Days */}
             {Array.from({ length: daysInMonth }).map((_, i) => {
               const day = i + 1;
               const formattedMonth = String(month + 1).padStart(2, "0");
@@ -434,7 +422,6 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
             })}
           </div>
 
-          {/* Quick Shortcuts */}
           <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
             <button
               type="button"
@@ -465,36 +452,34 @@ function ShadcnDatePicker({ value, onChange }: ShadcnDatePickerProps) {
   );
 }
 
-/* =========================================================================
-   MAIN LANDING PAGE COMPONENT
-========================================================================= */
+// ---- Home page ----
 export default function LandingPage() {
   useDocumentTitle("SkyTrust Airlines · Flight Reservations");
   const go = useGo();
   const { theme, setTheme } = useTheme();
 
-  // Search HUD State
+  // Search form
   const [origin, setOrigin] = useState("Colombo (CMB)");
   const [destination, setDestination] = useState("New York (JFK)");
   const [departureDate, setDepartureDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [isSwapping, setIsSwapping] = useState(false);
 
-  // Flights & Live Feed State
+  // Upcoming flights
   const [flights, setFlights] = useState<FlightSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLiveFeed, setIsLiveFeed] = useState(false);
 
-  // Baggage Surcharge Calculator Modal State
+  // Baggage fee calculator
   const [isBaggageModalOpen, setIsBaggageModalOpen] = useState(false);
   const [baggageWeight, setBaggageWeight] = useState(24); // in kg
 
-  // Baggage calculation rules: 20kg included free, $15 USD per kg excess
+  // Baggage rule: 20 kg free, then $15 per extra kg
   const freeAllowance = 20;
   const excessRatePerKg = 15;
   const excessWeight = Math.max(0, baggageWeight - freeAllowance);
   const baggageSurcharge = excessWeight * excessRatePerKg;
 
-  // Fetch live flight routes from backend on mount, falling back to mock dataset gracefully
+  // Load upcoming flights from the API
   useEffect(() => {
     let isMounted = true;
     const fetchFlights = async () => {
@@ -508,7 +493,7 @@ export default function LandingPage() {
           setIsLiveFeed(true);
         }
       } catch {
-        // Backend offline or unreachable: show no routes rather than invented ones
+        // API not reachable: show no flights
         if (isMounted) {
           setFlights([]);
           setIsLiveFeed(false);
@@ -524,7 +509,7 @@ export default function LandingPage() {
     };
   }, []);
 
-  // Theme toggle helper
+  // Switch between light and dark theme
   const isDark =
     theme === "dark" ||
     (theme === "system" &&
@@ -535,7 +520,7 @@ export default function LandingPage() {
     setTheme(isDark ? "light" : "dark");
   };
 
-  // Swap Origin and Destination
+  // Swap origin and destination
   const handleSwapAirports = () => {
     setIsSwapping(true);
     const temp = origin;
@@ -544,11 +529,11 @@ export default function LandingPage() {
     setTimeout(() => setIsSwapping(false), 300);
   };
 
-  // Search submission handler
+  // Go to the search results
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
-    // Extract IATA codes from format "City (CODE)" or "CODE"
+    // Get the airport code from "City (CODE)" or "CODE"
     const parseCode = (val: string) => {
       const match = val.match(/\(([A-Z]{3})\)/);
       return match ? match[1] : val.trim().toUpperCase().slice(0, 3);
@@ -562,17 +547,12 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200 selection:bg-blue-500/20 selection:text-blue-600">
-      {/* =========================================================================
-          SECTION 1: CLEAN GLOBAL NAVIGATION BAR (STICKY TOP)
-      ========================================================================= */}
+      {/* Top navigation bar */}
       <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-white/80 dark:bg-[#0B0F19]/80 border-b border-slate-200/80 dark:border-slate-800/80 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          {/* Brand Identity */}
           <BrandLockup />
 
-          {/* Right Action Cluster */}
           <div className="flex items-center gap-3">
-            {/* Theme Toggle */}
             <button
               onClick={toggleTheme}
               aria-label="Toggle theme"
@@ -585,10 +565,8 @@ export default function LandingPage() {
               )}
             </button>
 
-            {/* Sign In CTA */}
             <AuthMenu />
 
-            {/* Book Now Primary Button */}
             <a
               href="/flights"
               className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white rounded-lg px-4 py-2 text-sm font-medium transition-all shadow-sm shadow-blue-500/20"
@@ -600,30 +578,21 @@ export default function LandingPage() {
         </div>
       </header>
 
-      {/* =========================================================================
-          SECTION 2: HERO SECTION & FLOATING FLIGHT SEARCH HUD
-      ========================================================================= */}
+      {/* Hero and search form */}
       <section className="relative z-20 pt-12 pb-20 md:pt-20 md:pb-28">
-        {/* Ambient Blurred Gradient Circles Container */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
-          {/* Circle 1: Top-Left Aerospace Cobalt/Cyan Orb */}
           <div className="absolute -top-28 -left-20 w-[550px] h-[550px] rounded-full bg-gradient-to-br from-blue-600/25 via-sky-400/15 to-transparent blur-3xl animate-pulse [animation-duration:8s]" />
           
-          {/* Circle 2: Top-Right Deep Indigo/Sapphire Orb */}
           <div className="absolute -top-16 -right-20 w-[520px] h-[520px] rounded-full bg-gradient-to-bl from-indigo-600/25 via-blue-500/15 to-transparent blur-3xl" />
           
-          {/* Circle 3: Center Ambient Radial Glow */}
           <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[750px] h-[360px] rounded-full bg-gradient-to-b from-blue-500/15 via-cyan-400/10 to-transparent blur-3xl" />
           
-          {/* Circle 4: Floating Soft Cyan Sphere */}
           <div className="absolute bottom-10 left-12 w-72 h-72 rounded-full bg-gradient-to-tr from-cyan-400/20 via-blue-500/10 to-transparent blur-2xl" />
           
-          {/* Circle 5: Bottom-Right Deep Blue Sphere */}
           <div className="absolute -bottom-10 right-16 w-80 h-80 rounded-full bg-gradient-to-tl from-blue-600/20 via-indigo-500/15 to-transparent blur-3xl" />
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Hero Header */}
           <div className="text-center max-w-3xl mx-auto space-y-4">
 
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.15]">
@@ -639,14 +608,12 @@ export default function LandingPage() {
             </p>
           </div>
 
-          {/* Floating Flight Search HUD (Centered Glass Card) */}
           <div
             id="search-widget"
             className="mt-10 md:mt-14 max-w-4xl mx-auto backdrop-blur-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 sm:p-6 shadow-xl shadow-slate-200/50 dark:shadow-black/40 transition-all relative z-30"
           >
             <form onSubmit={handleSearchSubmit} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-                {/* Origin Combo Input (Search + Dropdown using Shadcn Input) */}
                 <div className="md:col-span-4">
                   <AirportCombobox
                     label="From"
@@ -657,7 +624,6 @@ export default function LandingPage() {
                   />
                 </div>
 
-                {/* Swap Airports Button */}
                 <div className="md:col-span-1 flex justify-center md:pt-5">
                   <button
                     type="button"
@@ -671,7 +637,6 @@ export default function LandingPage() {
                   </button>
                 </div>
 
-                {/* Destination Combo Input (Search + Dropdown using Shadcn Input) */}
                 <div className="md:col-span-4">
                   <AirportCombobox
                     label="To"
@@ -682,7 +647,6 @@ export default function LandingPage() {
                   />
                 </div>
 
-                {/* Departure Date Selector (Shadcn Popover Calendar with default calendar icon removed) */}
                 <div className="md:col-span-3">
                   <ShadcnDatePicker
                     value={departureDate}
@@ -691,7 +655,6 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              {/* Quick Route Shortcuts & Search Trigger Button */}
               <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
                   <span className="font-medium mr-1">Airports:</span>
@@ -721,15 +684,12 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* =========================================================================
-          SECTION 3: LIVE FLIGHT AVAILABILITY FEED (FEATURED ROUTES)
-      ========================================================================= */}
+      {/* Upcoming flights */}
       <section
         id="popular-routes"
         className="py-16 md:py-24 border-t border-slate-200/60 dark:border-slate-800/60 relative z-10"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Section Header */}
           <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
             <div>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
@@ -749,7 +709,6 @@ export default function LandingPage() {
             </a>
           </div>
 
-          {/* Card Grid (First 3 Active Flights or Skeletons) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {isLoading ? (
               Array.from({ length: 3 }).map((_, i) => (
@@ -789,13 +748,11 @@ export default function LandingPage() {
                     className="group relative rounded-2xl p-6 bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 hover:border-blue-500/40 dark:hover:border-blue-500/40 shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between"
                   >
                     <div>
-                      {/* Top Bar: Flight Number & Seat Availability Pill */}
                       <div className="flex items-center justify-between gap-2 mb-4">
                         <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
                           {flight.flight_number || `#FL-${flight.flight_id}`}
                         </span>
 
-                        {/* Seat Availability Pill */}
                         {hasAmpleSeats ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -814,10 +771,8 @@ export default function LandingPage() {
                         )}
                       </div>
 
-                      {/* Flight Route & Timings Section */}
                       <div className="my-5">
                         <div className="flex items-start justify-between gap-2">
-                          {/* Origin & Departure */}
                           <div className="text-left flex-1 min-w-0">
                             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1 flex items-center gap-1">
                               <PlaneTakeoff className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -845,7 +800,6 @@ export default function LandingPage() {
                             </div>
                           </div>
 
-                          {/* Center Vector, Flight Duration & Aircraft */}
                           <div className="shrink-0 flex flex-col items-center justify-center px-1.5 pt-2">
                             <span className="text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300 mb-1 tracking-tight">
                               {calculateDuration(flight.departure_time, flight.arrival_time)}
@@ -861,7 +815,6 @@ export default function LandingPage() {
                               Direct
                             </span>
 
-                            {/* Aircraft Pill */}
                             <div
                               className="mt-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100/90 dark:bg-slate-800/90 text-[11px] font-medium text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70 max-w-[125px] truncate"
                               title={flight.aircraft_model}
@@ -871,7 +824,6 @@ export default function LandingPage() {
                             </div>
                           </div>
 
-                          {/* Destination & Arrival */}
                           <div className="text-right flex-1 min-w-0">
                             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1 flex items-center justify-end gap-1">
                               <span>Arrival</span>
@@ -902,7 +854,6 @@ export default function LandingPage() {
                       </div>
                     </div>
 
-                    {/* Card Bottom: Base Fare & Action */}
                     <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                       <div>
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
@@ -937,9 +888,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* =========================================================================
-          SECTION 4: SYSTEM HIGHLIGHTS & FEATURES (3-STEP GRID)
-      ========================================================================= */}
+      {/* Features */}
       <section className="py-16 md:py-24 bg-slate-100/60 dark:bg-slate-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-14">
@@ -952,7 +901,6 @@ export default function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {/* Feature 1 */}
             <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-7 shadow-sm hover:shadow-md transition-all">
               <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-5">
                 <ShieldCheck className="w-6 h-6" />
@@ -966,7 +914,6 @@ export default function LandingPage() {
               </p>
             </div>
 
-            {/* Feature 2 */}
             <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-7 shadow-sm hover:shadow-md transition-all">
               <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-5">
                 <Luggage className="w-6 h-6" />
@@ -980,7 +927,6 @@ export default function LandingPage() {
               </p>
             </div>
 
-            {/* Feature 3 */}
             <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-7 shadow-sm hover:shadow-md transition-all">
               <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-5">
                 <CheckCircle2 className="w-6 h-6" />
@@ -997,12 +943,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* =========================================================================
-          SECTION 5: INTEGRATED BAGGAGE FEE CALCULATOR TRIGGER & BANNER
-      ========================================================================= */}
+      {/* Baggage fee banner */}
       <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-600 to-indigo-700 text-white p-8 sm:p-12 shadow-xl shadow-blue-500/15">
-          {/* Subtle Ambient Pattern */}
           <div className="absolute right-0 top-0 -mt-12 -mr-12 w-64 h-64 rounded-full bg-white/10 blur-2xl pointer-events-none" />
 
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -1027,9 +970,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* =========================================================================
-          BAGGAGE FEE CALCULATOR MODAL (WITH SHADCN INPUTS)
-      ========================================================================= */}
+      {/* Baggage fee calculator */}
       {isBaggageModalOpen && (
         <div
           role="dialog"
@@ -1037,7 +978,6 @@ export default function LandingPage() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-slate-950/60 transition-opacity"
         >
           <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* Close Button */}
             <button
               onClick={() => setIsBaggageModalOpen(false)}
               aria-label="Close modal"
@@ -1046,7 +986,6 @@ export default function LandingPage() {
               <X className="w-5 h-5" />
             </button>
 
-            {/* Modal Title */}
             <div className="flex items-center gap-3 mb-6">
               <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400">
                 <Luggage className="w-5 h-5" />
@@ -1061,7 +1000,6 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Weight Controls using Shadcn Input + Slider */}
             <div className="space-y-6">
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -1102,7 +1040,6 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              {/* Breakdown Grid */}
               <div className="rounded-xl p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-2.5">
                 <div className="flex justify-between text-xs">
                   <span className="text-slate-500 dark:text-slate-400">
@@ -1146,7 +1083,6 @@ export default function LandingPage() {
                 Any weight beyond 20kg is billed at $15 USD per kilogram upon check-in.
               </div>
 
-              {/* Modal CTA Buttons */}
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
@@ -1172,9 +1108,7 @@ export default function LandingPage() {
         </div>
       )}
 
-      {/* =========================================================================
-          SECTION 6: MINIMALIST FOOTER
-      ========================================================================= */}
+      {/* Footer */}
       <SiteFooter onBaggage={() => setIsBaggageModalOpen(true)} />
     </div>
   );

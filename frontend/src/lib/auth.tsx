@@ -41,7 +41,7 @@ export interface ApiError {
 export const GOOGLE_CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 // ---------------------------------------------------------------------------
-// apiFetch: cookies + CSRF header + one silent refresh on an expired session
+// apiFetch: sends cookies and the CSRF header, and renews an expired session once
 // ---------------------------------------------------------------------------
 function readCookie(name: string): string | undefined {
   return document.cookie

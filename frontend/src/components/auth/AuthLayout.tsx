@@ -6,7 +6,7 @@ import { useTheme } from "@/components/ui/theme-provider";
 import { GOOGLE_CLIENT_ID, postJson, type AuthUser } from "@/lib/auth";
 
 // ---------------------------------------------------------------------------
-// Theme helper (same logic as the LandingPage header)
+// Light / dark theme helper (same as the home page)
 // ---------------------------------------------------------------------------
 export function useIsDark() {
   const { theme, setTheme } = useTheme();
@@ -17,7 +17,7 @@ export function useIsDark() {
 }
 
 // ---------------------------------------------------------------------------
-// Page shell: SkyTrust header, ambient orbs and a frosted glass card
+// Layout of the sign-in pages: header and a centred card
 // ---------------------------------------------------------------------------
 export function AuthLayout({
   title,
@@ -41,7 +41,6 @@ export function AuthLayout({
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#F8FAFC] dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200 selection:bg-blue-500/20 selection:text-blue-600">
-      {/* Ambient gradient orbs */}
       <div className="pointer-events-none absolute inset-0 -z-0 overflow-hidden">
         <div className="absolute -top-28 -left-20 h-[550px] w-[550px] rounded-full bg-gradient-to-br from-blue-600/25 via-sky-400/15 to-transparent blur-3xl animate-pulse [animation-duration:8s]" />
         <div className="absolute -top-16 -right-20 h-[520px] w-[520px] rounded-full bg-gradient-to-bl from-indigo-600/25 via-blue-500/15 to-transparent blur-3xl" />
@@ -49,7 +48,6 @@ export function AuthLayout({
         <div className="absolute bottom-10 left-12 h-72 w-72 rounded-full bg-gradient-to-tr from-cyan-400/20 via-blue-500/10 to-transparent blur-2xl" />
       </div>
 
-      {/* Header */}
       <header className="relative z-10 w-full border-b border-slate-200/80 bg-white/70 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0B0F19]/70">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <BrandLockup
@@ -68,11 +66,9 @@ export function AuthLayout({
         </div>
       </header>
 
-      {/* Glass card */}
       <main className="relative z-10 flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-10">
         <div className="w-full max-w-md">
           <div className="relative overflow-hidden rounded-2xl border border-white/60 bg-white/70 p-7 shadow-xl shadow-blue-900/5 backdrop-blur-xl dark:border-slate-700/60 dark:bg-slate-900/60 dark:shadow-black/30 sm:p-8">
-            {/* Specular top-edge sheen */}
             <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent dark:via-slate-400/30" />
 
             {admin && <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-400 via-orange-500 to-amber-400" />}
@@ -199,7 +195,7 @@ export function CodeField(props: InputHTMLAttributes<HTMLInputElement> & { label
   );
 }
 
-/** Official Google button; hidden when VITE_GOOGLE_CLIENT_ID isn't set. */
+/** Google sign-in button. Hidden when VITE_GOOGLE_CLIENT_ID isn't set. */
 export function GoogleSignInButton({
   onSuccess,
   onError,

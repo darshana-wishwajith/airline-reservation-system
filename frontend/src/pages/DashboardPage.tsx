@@ -458,7 +458,7 @@ function ItineraryCard({ item, onCancel }: { item: Itinerary; onCancel?: () => v
   );
 }
 
-/** Multi-seat cancellation: runs the CancelBooking stored procedure for each selected seat. */
+/** Cancel some or all seats. The API runs the CancelBookingWithRefund procedure for each seat. */
 function CancelDialog({
   item,
   onClose,

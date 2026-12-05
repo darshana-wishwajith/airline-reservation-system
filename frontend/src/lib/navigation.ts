@@ -56,7 +56,7 @@ export function useClientSideLinks() {
   }, [router]);
 }
 
-/** Sets the browser tab title; pages share one document now that navigation doesn't reload. */
+/** Sets the browser tab title. */
 export function useDocumentTitle(title: string) {
   useEffect(() => {
     document.title = title;

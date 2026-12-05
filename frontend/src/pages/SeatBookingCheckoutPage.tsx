@@ -33,9 +33,7 @@ import SiteFooter from "@/components/SiteFooter";
 import { useDocumentTitle, useGo } from "@/lib/navigation";
 import { downloadTicketPdf } from "@/lib/ticket";
 
-/* =========================================================================
-   TYPE DEFINITIONS & DATA CONTRACTS
-========================================================================= */
+// ---- Types ----
 export interface FlightDetail {
   flight_id: number;
   flight_number?: string;
@@ -63,10 +61,7 @@ export interface PassengerProfile {
   mobile?: string;
 }
 
-/* =========================================================================
-   CABIN SEAT CATEGORIES (First, Business, Economy)
-   Real-world commercial aviation tiered seating configuration
-========================================================================= */
+// ---- Cabin classes (First, Business, Economy) ----
 export type CabinClassType = "first" | "business" | "economy";
 
 export interface CabinClassConfig {
@@ -147,9 +142,7 @@ function applyPricing(pricing?: ApiPricing) {
   PRICING.maxBaggageKg = Number(pricing.max_baggage_kg);
 }
 
-/* =========================================================================
-   DATE & TIME FORMATTING HELPERS
-========================================================================= */
+// ---- Date and time helpers ----
 function formatTimeOnly(isoString?: string): string {
   if (!isoString) return "--:--";
   try {
@@ -210,9 +203,7 @@ function formatExpiry(value: string): string {
   return `${digitsOnly.slice(0, 2)}/${digitsOnly.slice(2, 4)}`;
 }
 
-/* =========================================================================
-   LOADER: fetch the real flight + occupied seats before showing the cabin
-========================================================================= */
+// ---- Loads the flight and its taken seats before showing the seat map ----
 type ApiFlight = Omit<FlightDetail, "base_fare" | "capacity"> & {
   base_fare: number | string;
   total_seats: number;
@@ -293,36 +284,34 @@ export default function SeatBookingCheckoutPage() {
   );
 }
 
-/* =========================================================================
-   MAIN CABIN SEAT SELECTOR & CHECKOUT COMPONENT
-========================================================================= */
+// ---- Seat selection and checkout page ----
 function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail }) {
   const go = useGo();
   const [pdfBusy, setPdfBusy] = useState(false);
   const { theme, setTheme } = useTheme();
 
-  // Flight & Seat Selection State
+  // Flight and selected seats
   const [flight, setFlight] = useState<FlightDetail>(initialFlight);
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Per-Seat Baggage Surcharge & Excess Weight Configuration (Integrated with Landing Page policy)
+  // Checked baggage weight for each seat
   const [seatBaggage, setSeatBaggage] = useState<Record<string, number>>({});
   const [activeBaggageSeat, setActiveBaggageSeat] = useState<string | null>(null);
   const [isBaggageModalOpen, setIsBaggageModalOpen] = useState<boolean>(false);
   const freeAllowance = PRICING.freeBaggageKg; // complimentary per seat
   const excessRatePerKg = PRICING.excessRatePerKg; // per excess kg (CalculateBaggageFee)
 
-  // Concurrency Conflict & Error Notice State
+  // Messages for seats taken by someone else, and other errors
   const [collisionWarning, setCollisionWarning] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
 
-  // Simulated Payment Gateway Dialog State
+  // Payment dialog (demo only: no real card is charged)
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
-  // Simulated Payment Form Fields
+  // Card form fields
   const [cardDetails, setCardDetails] = useState({
     name: "",
     number: "4242 4242 4242 4242",
@@ -332,7 +321,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     saveCard: true,
   });
 
-  // Booking Success Modal & Digital Ticket State
+  // Booking confirmed dialog
   const [bookingConfirmation, setBookingConfirmation] = useState<{
     reference: string;
     seats: string[];
@@ -359,7 +348,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     };
   } | null>(null);
 
-  // Passenger Contact Details: always the signed-in passenger
+  // Passenger details come from the signed-in account
   const { user, loading: authLoading, reload: reloadUser } = useAuth();
   const walletBalance = user?.wallet_balance ?? 0;
   // Spend wallet credit first by default whenever there is some
@@ -373,7 +362,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     mobile: user?.mobile ?? "",
   };
 
-  // Theme Detection Helper
+  // Light / dark theme
   const isDark =
     theme === "dark" ||
     (theme === "system" &&
@@ -384,7 +373,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     setTheme(isDark ? "light" : "dark");
   };
 
-  // 2. Booking requires a signed-in passenger with a complete profile
+  // Booking needs a signed-in passenger with a complete profile
   useEffect(() => {
     if (authLoading) return;
     const here = encodeURIComponent(window.location.pathname + window.location.search);
@@ -395,28 +384,28 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     }
   }, [authLoading, user, go]);
 
-  // 3. Seat Matrix Configuration (3-3 layout, rows sized to the aircraft's capacity)
+  // Seat map: 6 seats per row (3 + 3), with enough rows for the aircraft's capacity
   const leftColumns = ["A", "B", "C"];
   const rightColumns = ["D", "E", "F"];
   const allColumns = [...leftColumns, ...rightColumns];
   const rows = useMemo(() => {
     return Array.from({ length: Math.ceil(flight.capacity / 6) }, (_, i) => i + 1);
   }, [flight.capacity]);
-  // Seat N exists when its position in the cabin is within the aircraft capacity
+  // A seat exists if its number is within the aircraft's capacity
   const seatExists = (row: number, col: string) => (row - 1) * 6 + allColumns.indexOf(col) + 1 <= flight.capacity;
 
-  // 4. Handle Seat Click / Toggle
+  // Select or unselect a seat
   const handleSeatClick = (seatCoord: string) => {
-    // Clear previous collision notices on user action
+    // Clear the old 'seat taken' message
     if (collisionWarning) setCollisionWarning(null);
     if (generalError) setGeneralError(null);
 
-    // Check if seat is occupied
+    // Taken seats can't be selected
     if (flight.occupied_seats.includes(seatCoord)) {
       return; // Non-clickable
     }
 
-    // Toggle seat selection
+
     setSelectedSeats((prev) => {
       if (prev.includes(seatCoord)) {
         return prev.filter((s) => s !== seatCoord);
@@ -429,12 +418,12 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     });
   };
 
-  // Remove individual seat from manifest chip
+  // Remove a seat from the selected list
   const handleRemoveSeat = (seatCoord: string) => {
     setSelectedSeats((prev) => prev.filter((s) => s !== seatCoord));
   };
 
-  // 5. Per-Seat Baggage State Helpers & Calculations
+  // Baggage per seat
   const currentActiveSeat = useMemo(() => {
     if (activeBaggageSeat && selectedSeats.includes(activeBaggageSeat)) {
       return activeBaggageSeat;
@@ -458,12 +447,12 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     });
   };
 
-  // Pricing Calculations (Airfare + Cabin Class Upgrades + Aviation Infrastructure + Individual Seat Baggage)
+  // Price of each seat: fare + cabin upgrade + service fee + baggage
   const aviationSecurityFeePerSeat = PRICING.serviceFee;
   const seatCount = selectedSeats.length;
   const subtotalBaseFare = seatCount * flight.base_fare;
 
-  // Individual Per-Seat Cabin Class Upgrades Breakdown
+  // Cabin upgrade price for each seat
   const seatClassBreakdown = useMemo(() => {
     return selectedSeats.map((seat) => {
       const cabin = getSeatCabinClass(seat);
@@ -497,7 +486,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
 
   const totalAviationFee = seatCount * aviationSecurityFeePerSeat;
 
-  // Individual Per-Seat Baggage Surcharge Calculations
+  // Baggage fee for each seat
   const seatBaggageBreakdown = useMemo(() => {
     return selectedSeats.map((seat) => {
       const weight = seatBaggage[seat] ?? 20;
@@ -516,14 +505,14 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     return seatBaggageBreakdown.reduce((sum, item) => sum + item.surcharge, 0);
   }, [seatBaggageBreakdown]);
 
-  // Grand total including base fare + cabin tier surcharges + airport taxes + baggage fees
+  // Total for all seats
   const totalBookingAmount =
     subtotalBaseFare + totalClassUpgradeFee + totalAviationFee + totalExcessBaggageFee;
   const walletApplied = payWithWallet ? Math.min(walletBalance, totalBookingAmount) : 0;
   const cardDue = Math.max(0, Math.round((totalBookingAmount - walletApplied) * 100) / 100);
   const walletCoversAll = walletApplied > 0 && cardDue === 0;
 
-  // 6. Simulated Card Payment Gateway & Multi-Seat Booking Transaction
+  // Pay and book. The card payment is only a demo; the API saves the booking.
   const handleOpenPaymentModal = () => {
     if (selectedSeats.length === 0) return;
     setPaymentError(null);
@@ -558,7 +547,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
     };
 
     try {
-      // Simulate fast payment authorization handshake
+      // Short pause to imitate a card payment
       await new Promise((resolve) => setTimeout(resolve, 800));
 
       const bookingPayload = {
@@ -584,7 +573,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         body: JSON.stringify(bookingPayload),
       });
 
-      // Passport / mobile missing (e.g. a new Google account)
+      // Passport or mobile missing (for example a new Google account)
       if (response.status === 409) {
         const peek = await response.clone().json().catch(() => ({}));
         if (peek.code === "profile_incomplete") {
@@ -594,7 +583,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         }
       }
 
-      // Handle 409 Conflict: seat occupied
+      // 409: a seat was taken by someone else
       if (response.status === 409) {
         const errorData = await response.json().catch(() => ({}));
         const takenSeats: string[] = Array.isArray(errorData.taken_seats) ? errorData.taken_seats : [];
@@ -606,7 +595,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
           }));
           setSelectedSeats((prev) => prev.filter((s) => !takenSeats.includes(s)));
         } else {
-          // Race lost at the database index, or capacity reached: reload real occupancy
+          // Someone else booked first, or the flight is full: reload the taken seats
           const fresh = await apiFetch(`/api/flights/${flight.flight_id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
           if (fresh?.occupied_seats) {
             setFlight((prev) => ({ ...prev, occupied_seats: fresh.occupied_seats }));
@@ -623,14 +612,14 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         return;
       }
 
-      // Handle 401 Unauthorized (session could not be refreshed)
+      // 401: the session has ended
       if (response.status === 401) {
         setIsProcessingPayment(false);
         setPaymentError("Your session has expired. Please sign in again to complete your booking. Your card was not charged.");
         return;
       }
 
-      // Any other failure: never show a confirmation for a booking that wasn't saved
+      // Any other error: the booking was not saved, so don't show a confirmation
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         setIsProcessingPayment(false);
@@ -646,7 +635,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
       setBookingConfirmation({
         reference: confirmationRef,
         seats: selectedSeats,
-        // The server prices every seat from the database; show what it charged
+        // Show the prices the server charged
         totalPaid: typeof result?.data?.total_paid === "number" ? result.data.total_paid : totalBookingAmount,
         flight,
         passenger,
@@ -673,17 +662,12 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200 selection:bg-blue-500/20 selection:text-blue-600 flex flex-col justify-between">
-      {/* =========================================================================
-          ZONE 1: CLEAN GLOBAL NAVIGATION BAR (IDENTICAL TO LANDING PAGE)
-      ========================================================================= */}
+      {/* Top navigation bar */}
       <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-white/80 dark:bg-[#0B0F19]/80 border-b border-slate-200/80 dark:border-slate-800/80 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          {/* Brand Identity */}
           <BrandLockup />
 
-          {/* Right Action Cluster */}
           <div className="flex items-center gap-3">
-            {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
               aria-label="Toggle theme"
@@ -698,7 +682,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
 
             <AuthMenu />
 
-            {/* Secondary: the page's primary action is "Proceed to payment" */}
             <a
               href="/flights"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
@@ -709,7 +692,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
           </div>
         </div>
 
-        {/* Global Breadcrumb Context Strip */}
         <div className="border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/40">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2 flex-wrap">
@@ -732,19 +714,14 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         </div>
       </header>
 
-      {/* =========================================================================
-          BACKGROUND AMBIENT GLOW ORBS CONTAINER (-z-10)
-      ========================================================================= */}
+      {/* Background decoration */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
         <div className="absolute top-10 left-1/4 w-[550px] h-[550px] rounded-full bg-gradient-to-br from-blue-600/15 via-sky-400/10 to-transparent blur-3xl" />
         <div className="absolute top-60 right-1/4 w-[500px] h-[500px] rounded-full bg-gradient-to-bl from-indigo-600/15 via-blue-500/10 to-transparent blur-3xl" />
       </div>
 
-      {/* =========================================================================
-          MAIN 2-COLUMN VIEWPORT LAYOUT (relative z-10)
-      ========================================================================= */}
+      {/* Two-column layout */}
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16">
-        {/* Concurrency Conflict / Seat Collision Alert Callout */}
         {collisionWarning && (
           <div className="mb-6 rounded-2xl p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 flex items-start gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
             <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -761,7 +738,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
           </div>
         )}
 
-        {/* General Error Notice */}
         {generalError && (
           <div className="mb-6 rounded-2xl p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/80 text-rose-900 dark:text-rose-200 flex items-start gap-3 animate-in fade-in duration-200">
             <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
@@ -779,14 +755,10 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* ===================================================================
-              COLUMN 1: INTERACTIVE ORTHOGRAPHIC CABIN SEAT GRID (lg:col-span-7)
-          =================================================================== */}
+          {/* Left column: seat map */}
           <section className="lg:col-span-7 space-y-6">
-            {/* Flight Route Banner Card */}
             <div className="backdrop-blur-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-5 sm:p-6 shadow-sm">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                {/* Route Pill & Number */}
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-md border border-slate-200/70 dark:border-slate-700/70">
@@ -819,7 +791,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   </p>
                 </div>
 
-                {/* Return to Discovery CTA */}
                 <a
                   href="/flights"
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 transition-colors self-start sm:self-center"
@@ -829,7 +800,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </a>
               </div>
 
-              {/* Cabin Seat Legend Bar */}
               <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3 flex-wrap text-xs">
                 <div className="flex items-center gap-1.5">
                   <div className="w-4 h-4 rounded border border-amber-400/80 bg-amber-100 dark:bg-amber-950/60" />
@@ -864,9 +834,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
               </div>
             </div>
 
-            {/* Real-World 3-Tier Cabin Class Overview Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* First Class Card */}
               <div className="backdrop-blur-xl bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 rounded-2xl p-3.5 space-y-1">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
@@ -885,7 +853,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Business Class Card */}
               <div className="backdrop-blur-xl bg-blue-50/40 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-800/50 rounded-2xl p-3.5 space-y-1">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-blue-800 dark:text-blue-300">
@@ -904,7 +871,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Economy Class Card */}
               <div className="backdrop-blur-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl p-3.5 space-y-1">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -924,9 +890,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
               </div>
             </div>
 
-            {/* Orthographic Airplane Fuselage Container */}
             <div className="relative backdrop-blur-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-4 sm:p-8 shadow-sm transition-all overflow-hidden">
-              {/* Airplane Nose Cone / Cockpit Header */}
               <div className="mx-auto max-w-[280px] sm:max-w-xs mb-8">
                 <div className="relative h-14 sm:h-16 rounded-t-[100px] sm:rounded-t-[120px] border-t-2 border-x-2 border-slate-300 dark:border-slate-700 bg-slate-100/60 dark:bg-slate-800/40 flex items-center justify-center">
                   <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -936,9 +900,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Cabin Seat Matrix */}
               <div className="max-w-md mx-auto space-y-2.5">
-                {/* Column Letters Indicator */}
                 <div className="flex items-center justify-between px-2 text-xs font-mono font-bold text-slate-400 dark:text-slate-500 pb-2 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-2 sm:gap-2.5 w-[120px] sm:w-[138px] justify-between">
                     <span className="w-8 sm:w-10 text-center">A</span>
@@ -955,7 +917,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   </div>
                 </div>
 
-                {/* Rows Loop */}
                 {rows.map((row) => {
                   const isExitRow = row === 12;
                   const isFirstClassRow = row <= 2;
@@ -963,7 +924,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
 
                   return (
                     <div key={row} className="relative">
-                      {/* Section Marker Badges & Physical Bulkhead Dividers */}
                       {row === 1 && (
                         <div className="text-center bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 rounded-xl p-2 mb-2.5">
                           <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
@@ -981,7 +941,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
 
                       {row === 3 && (
                         <div className="my-3 space-y-2">
-                          {/* Bulkhead Divider & Galley Curtain */}
                           <div className="flex items-center gap-2">
                             <div className="flex-1 border-t border-dashed border-slate-300 dark:border-slate-700" />
                             <span className="text-[9px] font-mono uppercase tracking-widest text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
@@ -1007,7 +966,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
 
                       {row === 8 && (
                         <div className="my-3 space-y-2">
-                          {/* Mid-Cabin Divider & Lavatories */}
                           <div className="flex items-center gap-2">
                             <div className="flex-1 border-t border-dashed border-slate-300 dark:border-slate-700" />
                             <span className="text-[9px] font-mono uppercase tracking-widest text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
@@ -1037,9 +995,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                         </div>
                       )}
 
-                      {/* Seat Row Grid */}
                       <div className="flex items-center justify-between px-1 sm:px-2">
-                        {/* Left Triplet: A, B, C */}
                         <div className="flex items-center gap-1.5 sm:gap-2">
                           {leftColumns.map((col) => {
                             const coord = `${row}${col}`;
@@ -1080,7 +1036,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                                     : "bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-blue-500 hover:bg-blue-50/60 dark:hover:bg-blue-950/40 hover:scale-105 active:scale-95"
                                 }`}
                               >
-                                {/* Headrest Physical Inset Representation */}
                                 <div
                                   className={`w-5 sm:w-6 h-1 rounded-full transition-colors ${
                                     isSelected
@@ -1104,12 +1059,10 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                           })}
                         </div>
 
-                        {/* Center Aisle Indicator with Row Number */}
                         <div className="w-8 sm:w-10 flex items-center justify-center font-mono text-xs font-bold text-slate-400 dark:text-slate-500 select-none">
                           {row}
                         </div>
 
-                        {/* Right Triplet: D, E, F */}
                         <div className="flex items-center gap-1.5 sm:gap-2">
                           {rightColumns.map((col) => {
                             const coord = `${row}${col}`;
@@ -1150,7 +1103,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                                     : "bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-blue-500 hover:bg-blue-50/60 dark:hover:bg-blue-950/40 hover:scale-105 active:scale-95"
                                 }`}
                               >
-                                {/* Headrest Inset */}
                                 <div
                                   className={`w-5 sm:w-6 h-1 rounded-full transition-colors ${
                                     isSelected
@@ -1178,7 +1130,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   );
                 })}
 
-                {/* Rear Galley & Restrooms Indicator */}
                 <div className="pt-4 text-center">
                   <div className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800/60 px-3 py-1 rounded-full border border-slate-200/60 dark:border-slate-700/60">
                     <span>Aft Galley & Lavatories</span>
@@ -1188,12 +1139,9 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
             </div>
           </section>
 
-          {/* ===================================================================
-              COLUMN 2: TRANSACTIONAL CHECKOUT & TRAVELER DETAILS (lg:col-span-5)
-          =================================================================== */}
+          {/* Right column: booking summary and payment */}
           <section className="lg:col-span-5">
             <div className="sticky top-24 backdrop-blur-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-6 shadow-xl space-y-6">
-              {/* Header Title */}
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
                 <div>
                   <h2 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -1208,7 +1156,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Itinerary Snapshot */}
               <div className="rounded-xl p-4 bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 space-y-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
@@ -1252,7 +1199,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Selected Seats Manifest */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -1321,7 +1267,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 )}
               </div>
 
-              {/* Passenger Credentials Preview */}
               <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                   <span className="font-semibold">Primary Passenger</span>
@@ -1337,7 +1282,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Baggage Allowance & Excess Surcharge Configurator (Per-Seat Landing Page Integration) */}
               <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-white">
@@ -1366,7 +1310,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   </div>
                 ) : (
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 space-y-3">
-                    {/* Per-Seat Selector Tab Strip */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-slate-500 dark:text-slate-400 font-medium">
@@ -1417,7 +1360,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                       </div>
                     </div>
 
-                    {/* Weight Controls for Current Active Seat */}
                     {currentActiveSeat && (
                       <>
                         <div className="pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
@@ -1430,7 +1372,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                             </span>
                           </div>
 
-                          {/* Quick Preset Buttons */}
                           <div className="grid grid-cols-4 gap-1.5">
                             {[20, 25, 30, 35].map((w) => {
                               const activeWeight = getSeatWeight(currentActiveSeat);
@@ -1465,7 +1406,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                           </div>
                         </div>
 
-                        {/* Interactive Slider & Numerical Input matching Landing Page */}
                         <div className="space-y-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1510,7 +1450,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                           </div>
                         </div>
 
-                        {/* Status Note for Active Seat */}
                         {getSeatWeight(currentActiveSeat) > freeAllowance ? (
                           <div className="text-[11px] bg-blue-50/80 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 p-2 rounded-lg border border-blue-200/60 dark:border-blue-900/50 flex items-center justify-between">
                             <span>
@@ -1529,7 +1468,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                       </>
                     )}
 
-                    {/* Multi-Seat Summary Manifest */}
                     {selectedSeats.length > 1 && (
                       <div className="pt-2 border-t border-slate-200/60 dark:border-slate-700/60 space-y-1.5">
                         <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -1571,9 +1509,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 )}
               </div>
 
-              {/* Pricing Ledger */}
               <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                {/* Standard Base Fare */}
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                   <span>
                     Base Airfare (${flight.base_fare.toFixed(2)} × {seatCount || 1} {seatCount === 1 ? "seat" : "seats"})
@@ -1583,7 +1519,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   </span>
                 </div>
 
-                {/* First Class Upgrade line item if any */}
                 {firstClassSeats.length > 0 && (
                   <div className="flex items-center justify-between text-amber-700 dark:text-amber-400">
                     <span className="flex items-center gap-1.5">
@@ -1598,7 +1533,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   </div>
                 )}
 
-                {/* Business Class Upgrade line item if any */}
                 {businessClassSeats.length > 0 && (
                   <div className="flex items-center justify-between text-blue-600 dark:text-blue-400">
                     <span className="flex items-center gap-1.5">
@@ -1613,7 +1547,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   </div>
                 )}
 
-                {/* Economy line item indicator if any economy seats */}
                 {economySeats.length > 0 && (
                   <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                     <span className="flex items-center gap-1.5">
@@ -1628,7 +1561,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   </div>
                 )}
 
-                {/* Aviation Security & Infrastructure */}
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                   <span>Airport & security fee (${aviationSecurityFeePerSeat.toFixed(2)} × {seatCount || 1})</span>
                   <span className="font-mono font-bold text-slate-900 dark:text-white">
@@ -1636,7 +1568,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   </span>
                 </div>
 
-                {/* Baggage Line Item */}
                 {totalExcessBaggageFee > 0 ? (
                   <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                     <span className="flex items-center gap-1">
@@ -1664,7 +1595,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   </div>
                 )}
 
-                {/* Grand Total */}
                 <div className="pt-3 mt-2 border-t border-slate-200 dark:border-slate-700 flex items-baseline justify-between">
                   <div>
                     <span className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1682,7 +1612,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Primary Transactional CTA Button */}
               <div className="space-y-3 pt-2">
                 <button
                   type="button"
@@ -1708,9 +1637,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         </div>
       </main>
 
-      {/* =========================================================================
-          ZONE 4: DIGITAL BOARDING PASS & CONFIRMATION MODAL
-      ========================================================================= */}
+      {/* Booking confirmed dialog */}
       {bookingConfirmation && (
         <div
           role="dialog"
@@ -1718,7 +1645,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
           className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-slate-950/60 animate-in fade-in duration-200"
         >
           <div className="relative w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
-            {/* Modal Header */}
             <div className="text-center space-y-2">
               <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center mx-auto shadow-sm shadow-emerald-500/20">
                 <CheckCircle2 className="w-7 h-7" />
@@ -1731,7 +1657,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
               </p>
             </div>
 
-            {/* Boarding Pass Card */}
             <div className="rounded-2xl p-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-700/80 pb-3">
                 <div>
@@ -1752,7 +1677,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Passenger & Seats Info */}
               <div className="grid grid-cols-2 gap-4 text-xs">
                 <div>
                   <span className="text-slate-400 text-[11px] block">Passenger</span>
@@ -1850,7 +1774,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
               </div>
             </div>
 
-            {/* Modal Actions */}
             <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
               <a
                 href={`/ticket/${bookingConfirmation.flight.flight_id}`}
@@ -1887,9 +1810,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         </div>
       )}
 
-      {/* =========================================================================
-          ZONE 6: STREAMLINED CARD PAYMENT MODAL (CLEAN & SIMPLE)
-      ========================================================================= */}
+      {/* Card payment dialog */}
       {isPaymentModalOpen && (
         <div
           role="dialog"
@@ -1897,7 +1818,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
           className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-slate-950/70 animate-in fade-in duration-200"
         >
           <div className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-2xl animate-in zoom-in-95 duration-200">
-            {/* Modal Header */}
             <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/60 dark:bg-slate-900/60">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-blue-600/10 dark:bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400">
@@ -1927,9 +1847,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="p-6 space-y-5">
-              {/* Order Summary Strip */}
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between">
                 <div>
                   <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-900 dark:text-white">
@@ -1949,7 +1867,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Error Notice if payment failed */}
               {paymentError && (
                 <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2.5 animate-in fade-in">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
@@ -1996,9 +1913,8 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               )}
 
-              {/* Card Form (not needed when the wallet pays in full) */}
+              {/* Card details (hidden when the wallet pays the full amount) */}
               <div className={`space-y-4 ${walletCoversAll ? "hidden" : ""}`}>
-                {/* Card Number */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -2049,7 +1965,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   </div>
                 </div>
 
-                {/* Cardholder Name */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Cardholder Name
@@ -2064,7 +1979,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                   />
                 </div>
 
-                {/* Expiry Date & CVC */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -2110,7 +2024,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Action Buttons */}
               <div className="space-y-3 pt-2">
                 <button
                   type="button"
@@ -2149,9 +2062,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         </div>
       )}
 
-      {/* =========================================================================
-          ZONE 5: BAGGAGE SURCHARGE CALCULATOR MODAL (PER-SEAT INTEGRATION)
-      ========================================================================= */}
+      {/* Baggage dialog */}
       {isBaggageModalOpen && (
         <div
           role="dialog"
@@ -2161,10 +2072,9 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
           onKeyDown={(e) => e.key === "Escape" && setIsBaggageModalOpen(false)}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-md bg-slate-950/60 animate-in fade-in duration-200"
         >
-          {/* Capped at the viewport height: header and footer stay put, the middle scrolls */}
+          {/* Limited to the screen height: the header and footer stay, the middle scrolls */}
           <div className="relative flex w-full max-w-lg max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] flex-col overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="shrink-0 px-5 pt-5 pb-4 sm:px-7 sm:pt-6 border-b border-slate-100 dark:border-slate-800">
-            {/* Close Button */}
             <button
               onClick={() => setIsBaggageModalOpen(false)}
               aria-label="Close modal"
@@ -2173,7 +2083,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
               <X className="w-5 h-5" />
             </button>
 
-            {/* Modal Title */}
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-blue-100 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400">
                 <Luggage className="w-5 h-5" />
@@ -2191,7 +2100,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 space-y-5">
 
-            {/* If multiple seats, allow selecting which seat to configure in modal */}
+            {/* With several seats, choose which seat the baggage is for */}
             {selectedSeats.length > 1 && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -2230,7 +2139,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
               </div>
             )}
 
-            {/* Weight Controls using Shadcn Input + Slider */}
             <div className="space-y-5">
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -2280,7 +2188,6 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
                 </div>
               </div>
 
-              {/* Breakdown Grid */}
               <div className="rounded-2xl p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-2.5">
                 <div className="flex justify-between text-xs">
                   <span className="text-slate-500 dark:text-slate-400">
@@ -2373,9 +2280,7 @@ function SeatBookingCheckout({ initialFlight }: { initialFlight: FlightDetail })
         </div>
       )}
 
-      {/* =========================================================================
-          SECTION 6: MINIMALIST FOOTER (IDENTICAL TO LANDING PAGE)
-      ========================================================================= */}
+      {/* Footer */}
       <SiteFooter onBaggage={() => setIsBaggageModalOpen(true)} className="mt-16" />
     </div>
   );

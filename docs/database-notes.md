@@ -1,8 +1,16 @@
 # Database design notes (ICT 2308)
 
-MySQL 8.0, every table `ENGINE=InnoDB`. Scripts: `database/00_rename_user_table.sql` to `09_demo_accounts.sql` (`08`, `09` and `reset_demo_data.sql` hold demo data only). The ER diagram is in section 1.
+MySQL 8.0, every table `ENGINE=InnoDB`. The database is built by five scripts in `database/`:
 
-The user table is called **`User`** because it holds both passengers and administrators (`role` column). Older databases had it as `Passenger`; `00_rename_user_table.sql` renames it once, and the foreign keys from `Booking` and `Wallet_Transaction` follow the rename. Those columns keep the name `passenger_id` because they always point at the person travelling or paying.
+| Script | Contents |
+|---|---|
+| `01_schema.sql` | The 9 tables with their keys, constraints and indexes |
+| `02_seed.sql` | Reference data: airports, aircraft, cabin classes, refund policy |
+| `03_logic.sql` | Views, functions, stored procedures and triggers |
+| `04_flight_schedule.sql` | Demo data: 90 flights |
+| `05_demo_accounts.sql` | Demo data: one passenger and one admin account |
+
+The user table is called **`User`** because it holds both passengers and administrators (`role` column). `Booking.passenger_id` and `Wallet_Transaction.passenger_id` point to it; they keep the name `passenger_id` because they always refer to the person travelling or paying.
 
 ## 1. Entities and relationships
 
@@ -92,7 +100,7 @@ erDiagram
                          timestamp created_at }
 ```
 
-`Refund_Policy` has no foreign keys: `RefundPercent()` looks up the row for the time left before departure. The Workbench export `database/ER Diagram.png` (model `ER_Diagram_v2.mwb`) shows the same nine tables.
+`Refund_Policy` has no foreign keys: `RefundPercent()` looks up the row for the time left before departure. The Workbench export `database/ER Diagram.png` (model `ER_Diagram.mwb`) shows the same nine tables.
 
 ## 2. Normalization to 3NF
 
@@ -195,7 +203,7 @@ The local test fired two simultaneous requests for the same seat. One got `201 C
 
 Indexes:
 - `idx_flight_departure (Flight.departure_time)`
-- `idx_passenger_email (User.email)` (name kept from before the rename)
+- `idx_passenger_email (User.email)`
 - `uq_booking_active_seat (Booking.flight_id, active_seat)`
 
 The plans below were captured on MySQL 8.0.46 on the demo data (90 flights, 2 users), after `ANALYZE TABLE` so the row estimates are current. The "without" rows use `IGNORE INDEX` on the same query.

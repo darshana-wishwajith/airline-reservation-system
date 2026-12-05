@@ -2,8 +2,6 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
 import './index.css'
-import App from './App.tsx'
-// import { ThemeProvider } from './components/ui/theme-provider.tsx'
 
 // Import the generated route tree
 import { routeTree } from './routeTree.gen'
@@ -20,9 +18,6 @@ declare module '@tanstack/react-router' {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {/* <ThemeProvider defaultTheme="system" storageKey="airline-theme"> */}
-      <App />
-    {/* </ThemeProvider> */}
     <RouterProvider router={router} />
   </StrictMode>,
 )

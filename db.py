@@ -1,8 +1,10 @@
+"""Opens a connection to the MySQL database using the DB_* settings."""
 import os
 import mysql.connector
 from dotenv import load_dotenv
 
 load_dotenv()
+
 
 def get_db_connection():
     options = {
@@ -12,10 +14,10 @@ def get_db_connection():
         'database': os.environ.get('DB_NAME'),
     }
 
-    # NFR-1.2: encrypted transport. With DB_SSL_CA set (e.g. the Azure MySQL
-    # root certificate), the client refuses any connection that is not TLS
-    # and verifies the server certificate. Azure also enforces
-    # require_secure_transport=ON on the server side.
+    # Encrypted connection (TLS). When DB_SSL_CA points to the server's
+    # certificate file (for example the Azure MySQL certificate), the
+    # connection must use TLS and the server certificate is checked.
+    # Azure MySQL also refuses connections that are not encrypted.
     ssl_ca = os.environ.get('DB_SSL_CA')
     if ssl_ca:
         options.update(ssl_ca=ssl_ca, ssl_verify_cert=True, ssl_disabled=False)
@@ -23,5 +25,5 @@ def get_db_connection():
     try:
         return mysql.connector.connect(**options)
     except mysql.connector.Error as e:
-        print(f"Can't Connect to Database : {e}")
+        print(f"Can't connect to the database: {e}")
         raise

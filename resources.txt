@@ -43,40 +43,60 @@ Dev: vite 8, typescript 6, @vitejs/plugin-react, @tanstack/router-plugin, oxlint
 
 DATABASE SCRIPTS (run automatically, in this order, on a new database)
 ----------------------------------------------------------------------
-database/00_rename_user_table.sql renames an old Passenger table to User (no-op when new)
-database/01_schema.sql           tables, keys, constraints
-database/02_seed.sql             reference data: airports and aircraft (empty database only)
-database/03_logic.sql            views, stored procedure, function, trigger, indexes
-database/04_auth_migration.sql   authentication columns
-database/05_integrity_admin.sql  seat uniqueness, audit log + trigger, admin role
-database/06_booking_pricing.sql  cabin classes, per-seat charges stored with each booking
-database/07_wallet_refunds.sql   refund policy, user wallet + ledger, refund on cancel
-database/08_flight_schedule.sql  90 flights, Dec 2026 - May 2027 (only into an empty Flight table)
-database/09_demo_accounts.sql    the demo accounts below
-database/reset_demo_data.sql     MANUAL ONLY: deletes all passengers, flights, bookings,
-                                 audit rows and wallet transactions (admins are kept),
-                                 then run 08 and 09 again
-All scripts except 02 are safe to re-run.
+database/01_schema.sql           the 9 tables: keys, constraints, indexes
+database/02_seed.sql             reference data: airports, aircraft, cabin classes,
+                                 refund policy
+database/03_logic.sql            views, functions, stored procedures, triggers
+database/04_flight_schedule.sql  demo data: 90 flights, Dec 2026 - May 2027
+                                 (only added when the Flight table is empty)
+database/05_demo_accounts.sql    demo data: the demo accounts below
+All scripts are safe to run again; they never delete data.
+ER diagram: database/ER Diagram.png (MySQL Workbench model: database/ER_Diagram.mwb)
+Database documentation: docs/database-documentation.pdf
 
-HOW TO RUN
-----------
-1. Open a terminal in the project folder.
-2. (Optional) copy .env.example to .env to enable Google sign-in / email sending.
+HOW TO RUN AND TEST - TWO WAYS
+------------------------------
+The project can be tested either on your own computer (Method 1) or on the
+live hosted version (Method 2). Both use the same demo accounts (see below).
+
+METHOD 1: RUN LOCALLY FROM THE PROJECT FOLDER (Docker)
+1. Install and start Docker Desktop.
+2. Open a terminal in the project folder (the folder with docker-compose.yml).
+3. (Optional) copy .env.example to .env to enable Google sign-in / email sending.
    Everything below works without it.
-3. docker compose up --build
-   (the first start takes a few minutes while MySQL loads the scripts above)
-4. Open http://localhost:5173
+4. docker compose up -d
+   This builds and starts three containers in the background: MySQL, the
+   Flask backend and the React frontend. The first start takes a few minutes
+   while the images build and MySQL loads the database scripts above
+   (schema, logic, flight schedule and demo accounts).
+   Check that they are running with:  docker compose ps
+5. Open http://localhost:5173
    Admin console: http://localhost:5173/admin/login
    API: http://localhost:5000/api/flights
-   MySQL is published on localhost:3307 (user root, password in docker-compose.yml).
-5. Sign in with the demo accounts below.
-6. Without SMTP settings, verification codes for NEW sign-ups are printed in:
+   MySQL is published on localhost:3307 (user root, password in docker-compose.yml),
+   so the database can also be opened in MySQL Workbench.
+6. Sign in with the demo accounts below.
+7. Without SMTP settings, verification codes for NEW sign-ups are printed in:
      docker compose logs backend
+8. To stop:                         docker compose down
+   To start again from a clean DB:  docker compose down -v, then step 4.
+On the first start MySQL needs a minute or two to load the scripts. Until it
+finishes, flights may not load or sign-in may fail; wait and refresh the page.
 
-To start again from a clean database: docker compose down -v, then step 3.
+METHOD 2: USE THE LIVE HOSTED VERSION (nothing to install)
+Open https://airline-reservation-system-woad.vercel.app in a browser.
+  Admin console: https://airline-reservation-system-woad.vercel.app/admin/login
+Hosting:
+  Frontend  : React app on Vercel
+  Backend   : Flask API in a Docker container on Azure App Service (Web App);
+              Vercel forwards every /api request to it
+  Database  : Azure Database for MySQL (MySQL 8.0, TLS required)
+The live database holds the same 90-flight schedule and demo accounts as a
+fresh local install. The first request after a quiet period can take a few
+seconds while the Azure backend wakes up.
 
-DEMO ACCOUNTS (created by database/09_demo_accounts.sql)
-----------------------------------------------------
+DEMO ACCOUNTS (created by database/05_demo_accounts.sql)
+--------------------------------------------------------
 Passenger portal   http://localhost:5173/login
   Email    : passenger@example.com
   Password : Passenger@2026

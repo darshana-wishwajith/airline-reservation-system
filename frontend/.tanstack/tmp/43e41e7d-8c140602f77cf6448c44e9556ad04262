@@ -1,9 +1,0 @@
-import { createFileRoute } from '@tanstack/react-router'
-
-export const Route = createFileRoute('/ticket/$flight_id')({
-  component: RouteComponent,
-})
-
-function RouteComponent() {
-  return <div>Hello "/ticket/$flight_id"!</div>
-}

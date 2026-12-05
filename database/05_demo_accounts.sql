@@ -1,15 +1,13 @@
 -- =====================================================================
--- 09 - Demo accounts for a fresh LOCAL install (idempotent)
---      passenger@example.com  (role PASSENGER)
---      admin@example.com      (role ADMIN)
--- Passwords are published in resources.txt. Loaded on new local databases
--- (docker-compose initdb), after a local reset, and on the live database
--- only through the manual "Reset live data" workflow (never by the normal
--- deploy). Each account is added only if its email is missing.
+-- 05_demo_accounts.sql
+-- Two demo accounts for testing (passwords are listed in resources.txt):
+--   passenger@example.com  passenger, profile complete so it can book
+--   admin@example.com      administrator
+-- Each account is added only if its email is not already used.
+-- Passwords are stored as hashes, never as plain text.
 -- =====================================================================
 USE ars_db;
 
--- Demo accounts (passwords are Werkzeug scrypt hashes)
 INSERT INTO User (email, passport, first_name, last_name, mobile, password_hash, email_verified, role)
 SELECT 'passenger@example.com', 'N4827153', 'Kasun', 'Perera', '+94771234567',
        'scrypt:32768:8:1$ti4YrRncXabqm0WE$ffb0aebccf7a0853209724e56ca1f0835fe1902cfb0dc617bf3a0f625689537f2501abf0dd8da5aab373dab28f56fb68a50a54c8f5adf7f5a36ba9d47b556f69', 1, 'PASSENGER'

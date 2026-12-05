@@ -37,9 +37,7 @@ import {
   type Ticket,
 } from "@/lib/ticket";
 
-/* =========================================================================
-   PRINT: only the pass and the receipt, always in light colours
-========================================================================= */
+// ---- Printing: only the pass and the receipt, in light colours ----
 const PRINT_CSS = `
 @media print {
   @page { size: A4; margin: 12mm; }
@@ -71,9 +69,7 @@ function usePrintInLightMode() {
 
 const label = "text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400";
 
-/* =========================================================================
-   PASS VIEW
-========================================================================= */
+// ---- Boarding pass page ----
 function BoardingPassView({ ticket }: { ticket: Ticket }) {
   const { theme, setTheme } = useTheme();
   const isDark =
@@ -131,7 +127,6 @@ function BoardingPassView({ ticket }: { ticket: Ticket }) {
       </header>
 
       <main className="w-full max-w-4xl mx-auto flex-1 px-4 sm:px-6 py-8 space-y-6 print:p-0 print:max-w-none">
-        {/* Title + actions */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:hidden">
           <div>
             <a href="/trips" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
@@ -175,12 +170,11 @@ function BoardingPassView({ ticket }: { ticket: Ticket }) {
           </p>
         )}
 
-        {/* ================= THE PASS ================= */}
+        {/* Boarding pass */}
         <article
           aria-label={`Boarding pass for flight ${fn}`}
           className="ticket-print overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl shadow-slate-900/5"
         >
-          {/* Header band */}
           <div className="flex items-center justify-between gap-4 bg-gradient-to-r from-blue-600 to-blue-800 px-5 sm:px-7 py-4 text-white">
             <div className="flex items-center gap-3">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white shadow-sm">
@@ -198,9 +192,7 @@ function BoardingPassView({ ticket }: { ticket: Ticket }) {
           </div>
 
           <div className="grid md:grid-cols-[1fr_auto]">
-            {/* Main part */}
             <div className="p-5 sm:p-7 space-y-6">
-              {/* Route */}
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                 <div>
                   <p className="text-4xl font-black tracking-tight">{ticket.origin_code}</p>
@@ -223,7 +215,6 @@ function BoardingPassView({ ticket }: { ticket: Ticket }) {
                 </div>
               </div>
 
-              {/* Times */}
               <dl className="grid grid-cols-3 gap-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
                 <div>
                   <dt className={label}>Departs</dt>
@@ -239,7 +230,6 @@ function BoardingPassView({ ticket }: { ticket: Ticket }) {
                 </div>
               </dl>
 
-              {/* Passenger */}
               <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 <div className="col-span-2 sm:col-span-1 min-w-0">
                   <dt className={label}>Passenger</dt>
@@ -270,7 +260,6 @@ function BoardingPassView({ ticket }: { ticket: Ticket }) {
                 </div>
               </dl>
 
-              {/* Seats */}
               <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-sm">
                   <caption className="sr-only">Seats on this booking</caption>
@@ -296,7 +285,7 @@ function BoardingPassView({ ticket }: { ticket: Ticket }) {
               </div>
             </div>
 
-            {/* Stub: dashed tear line + QR */}
+            {/* Tear-off part with the QR code */}
             <aside
               aria-label="Gate information"
               className="relative flex flex-col items-center gap-4 border-t-2 border-dashed border-slate-200 dark:border-slate-700 md:border-t-0 md:border-l-2 p-5 sm:p-7 md:w-60"
@@ -326,7 +315,7 @@ function BoardingPassView({ ticket }: { ticket: Ticket }) {
           </div>
         </article>
 
-        {/* ================= RECEIPT ================= */}
+        {/* Receipt */}
         <section
           aria-labelledby="receipt-title"
           className="ticket-print rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-7"
@@ -359,7 +348,7 @@ function BoardingPassView({ ticket }: { ticket: Ticket }) {
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Demo payment. No card was charged.</p>
         </section>
 
-        {/* ================= BEFORE YOU FLY ================= */}
+        {/* Before you fly */}
         <section aria-label="Before you fly" className="grid gap-4 sm:grid-cols-2 print:grid-cols-2">
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
             <p className="flex items-center gap-2 text-sm font-semibold">
@@ -394,9 +383,7 @@ function Line({ name, amount }: { name: string; amount: string }) {
   );
 }
 
-/* =========================================================================
-   LOADER: only ever show a pass for a real, confirmed booking
-========================================================================= */
+// ---- Loads the booking. A pass is only shown for a confirmed booking. ----
 function flightIdFromUrl(): number | null {
   const pathMatch = window.location.pathname.match(/\/ticket\/(\d+)/);
   const raw = pathMatch?.[1] ?? new URLSearchParams(window.location.search).get("flight_id");
