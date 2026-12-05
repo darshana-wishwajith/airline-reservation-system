@@ -13,7 +13,7 @@ export default function CompleteProfilePage() {
   const [loading, setLoading] = useState(false);
   const target = safeRedirect(new URLSearchParams(window.location.search).get("redirect"), "/flights");
 
-  // Signed out → sign in first; profile done (now or before) → continue to the target
+  // Signed out: sign in first. Profile already complete: continue.
   useEffect(() => {
     if (authLoading || signingOut) return;
     if (!user) {

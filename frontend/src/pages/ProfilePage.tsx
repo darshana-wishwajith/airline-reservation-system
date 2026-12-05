@@ -4,7 +4,7 @@ import { AppShell, FullPageSpinner, GlassCard, PageHeader, useRequireUser } from
 import { Field, Notice, PasswordField, SubmitButton } from "@/components/auth/AuthLayout";
 import { postJson, useAuth, type AuthUser } from "@/lib/auth";
 
-/** Passenger profile: Update personal details (CRUD "U") and change password. */
+/** Passenger profile: edit personal details and change the password. */
 export default function ProfilePage() {
   const user = useRequireUser({ role: "any" });
   if (!user) return <FullPageSpinner />;

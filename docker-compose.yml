@@ -1,11 +1,11 @@
 services:
   backend:
     build: .
-    # Local only: Flask dev server with auto-reload (the image itself runs gunicorn)
+    # Flask development server, restarts when a .py file changes
+    # (the Docker image itself runs gunicorn, which is used on Azure)
     command: flask run --host=0.0.0.0
     ports:
       - "5000:5000"
-    
     environment:
       - FLASK_APP=app.py
       - FLASK_ENV=development
@@ -14,10 +14,10 @@ services:
       - DB_USER=root
       - DB_PASSWORD=Darshana@123
       - DB_NAME=ars_db
-      # Local dev: allows the dev-only JWT secret and prints email codes to the
-      # backend log when SMTP isn't configured (never set this on Azure)
+      # Development mode: uses a built-in login secret and prints email
+      # codes to the backend log when no email account is set
       - APP_ENV=development
-      # Optional, read from a git-ignored .env file next to this compose file
+      # Optional settings, read from the .env file (see .env.example)
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - SMTP_EMAIL=${SMTP_EMAIL:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
@@ -25,6 +25,7 @@ services:
       - db
 
     volumes:
+      # The project folder is shared with the container, so code changes apply at once
       - .:/app
 
   frontend:
@@ -34,15 +35,15 @@ services:
     ports:
       - "5173:5173"
     environment:
-      # Vite proxies /api to the backend container, so the browser only talks
-      # to localhost:5173 (same as production, where Vercel proxies /api)
+      # Vite forwards /api requests to the backend container, so the browser
+      # only uses localhost:5173 (on the live site Vercel does the same)
       - API_PROXY_TARGET=http://backend:5000
       - VITE_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
-      # Windows bind mounts don't send file-change events; poll for hot reload
+      # Check for file changes regularly (needed for hot reload on Windows)
       - VITE_USE_POLLING=true
     volumes:
       - ./frontend:/app
-      # Keep the container's Linux node_modules instead of the host's Windows one
+      # Use the container's own node_modules folder, not the one on the host
       - /app/node_modules
     depends_on:
       - backend
@@ -58,17 +59,12 @@ services:
       - "3307:3306"
     volumes:
       - db_data:/var/lib/mysql
-      - ./database/00_rename_user_table.sql:/docker-entrypoint-initdb.d/00_rename_user_table.sql
+      # On the first start (empty volume) MySQL runs these scripts in order
       - ./database/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
       - ./database/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql
       - ./database/03_logic.sql:/docker-entrypoint-initdb.d/03_logic.sql
-      - ./database/04_auth_migration.sql:/docker-entrypoint-initdb.d/04_auth_migration.sql
-      - ./database/05_integrity_admin.sql:/docker-entrypoint-initdb.d/05_integrity_admin.sql
-      - ./database/06_booking_pricing.sql:/docker-entrypoint-initdb.d/06_booking_pricing.sql
-      - ./database/07_wallet_refunds.sql:/docker-entrypoint-initdb.d/07_wallet_refunds.sql
-      # Flight schedule, and the demo accounts (local installs only, never in production)
-      - ./database/08_flight_schedule.sql:/docker-entrypoint-initdb.d/08_flight_schedule.sql
-      - ./database/09_demo_accounts.sql:/docker-entrypoint-initdb.d/09_demo_accounts.sql
+      - ./database/04_flight_schedule.sql:/docker-entrypoint-initdb.d/04_flight_schedule.sql
+      - ./database/05_demo_accounts.sql:/docker-entrypoint-initdb.d/05_demo_accounts.sql
 
 volumes:
   db_data:

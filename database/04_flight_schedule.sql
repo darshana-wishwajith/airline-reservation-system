@@ -1,13 +1,12 @@
 -- =====================================================================
--- 08 - Flight schedule (idempotent)
--- 90 flights on 18 routes, 10 Dec 2026 to 23 May 2027 (UTC)
--- Inserted only when the Flight table is empty: on a new local install,
--- or after reset_demo_data.sql (also on the live database, through the
--- manual "Reset live data" workflow). Not part of the normal deploy.
+-- 04_flight_schedule.sql
+-- Demo flight schedule: 90 flights on 18 routes, 10 Dec 2026 to
+-- 23 May 2027. All times are UTC.
+-- The flights are added only when the Flight table is empty, so running
+-- this script again does not add them twice.
 -- =====================================================================
 USE ars_db;
 
--- Flight schedule (all times UTC)
 DROP PROCEDURE IF EXISTS ars_seed_flights;
 
 DELIMITER //
@@ -112,4 +111,4 @@ END //
 DELIMITER ;
 
 CALL ars_seed_flights();
-DROP PROCEDURE IF EXISTS ars_seed_flights;
+DROP PROCEDURE ars_seed_flights;

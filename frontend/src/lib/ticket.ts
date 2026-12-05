@@ -1,9 +1,6 @@
 import QRCode from "qrcode";
 
-/* =========================================================================
-   Boarding pass data (GET /api/view-ticket/:flight_id) and helpers shared
-   by the ticket page and the PDF download.
-========================================================================= */
+// ---- Boarding pass data from GET /api/view-ticket/:flight_id, used by the ticket page and the PDF download ----
 
 export interface TicketSeat {
   booking_reference: number;
@@ -120,9 +117,7 @@ export function qrDataUrl(t: Ticket, width = 320) {
   return QRCode.toDataURL(qrPayload(t), { errorCorrectionLevel: "M", margin: 1, width, color: { dark: "#0F172A", light: "#FFFFFF" } });
 }
 
-/* =========================================================================
-   PDF: drawn with jsPDF (real text, prints sharp, A4 portrait)
-========================================================================= */
+// ---- Boarding pass PDF (A4), drawn with jsPDF ----
 
 const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="192" height="192">
 <defs><linearGradient id="g" x1="8" y1="4" x2="42" y2="46" gradientUnits="userSpaceOnUse">

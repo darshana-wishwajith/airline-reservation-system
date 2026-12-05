@@ -55,7 +55,7 @@ graph TD
 
 - **Local:** `docker compose` runs MySQL, the Flask API and the Vite dev server. Vite proxies `/api` to Flask.
 - **Production:** the React app is hosted on Vercel, which rewrites `/api/*` to the Flask container on Azure App Service. The database is Azure Database for MySQL (TLS enforced).
-- **CI/CD:** GitHub Actions (`.github/workflows/docker-build.yml`) applies the idempotent SQL scripts to Azure MySQL, then builds and pushes the backend image. A separate, manual workflow (`reset-live-data.yml`) wipes the live data and reloads the flight schedule and demo accounts; it needs a typed confirmation.
+- **CI/CD:** on every push to `main`, GitHub Actions (`.github/workflows/docker-build.yml`) runs `01_schema.sql` and `03_logic.sql` on Azure MySQL (both are safe to re-run and never delete data), then builds and pushes the backend Docker image.
 
 ## Database objects
 
@@ -63,19 +63,15 @@ The `User` table holds both passengers and administrators (`User.role`), so it i
 
 | Script | Contents |
 |---|---|
-| `database/00_rename_user_table.sql` | Renames an existing `Passenger` table to `User` (runs first; does nothing on a new database) |
-| `database/01_schema.sql` | Tables, PK/FK, `UNIQUE`, `NOT NULL`, `CHECK` (`arrival_time > departure_time`, `origin_code != destination_code`, `base_fare > 0`, `capacity > 0`) |
-| `database/02_seed.sql` | Reference data: airports and the aircraft fleet (loaded only into an empty DB) |
-| `database/03_logic.sql` | Views, `CancelBooking` procedure, `CalculateBaggageFee` function, `trg_AfterBookingInsert`, B-tree indexes |
-| `database/04_auth_migration.sql` | Google sign-in, email verification, hashed one-time codes, token revocation |
-| `database/05_integrity_admin.sql` | One confirmed booking per seat (`UNIQUE (flight_id, active_seat)`), `Booking_Audit_Log` + `trg_AfterBookingUpdate`, `User.role` |
-| `database/06_booking_pricing.sql` | `Cabin_Class` table, `SeatCabinCode()` function, per-seat charges on `Booking` (fare, cabin upgrade, fee, baggage, generated `total_price`) |
-| `database/07_wallet_refunds.sql` | `Refund_Policy` and `Wallet_Transaction` tables, `User.wallet_balance`, balance trigger, `RefundPercent()` function, `CancelBookingWithRefund` procedure |
-| `database/08_flight_schedule.sql` | 90 flights on 18 routes (Dec 2026 – May 2027), inserted only when the `Flight` table is empty |
-| `database/09_demo_accounts.sql` | Demo passenger and admin accounts (fresh local installs, and live through the manual reset workflow) |
-| `database/reset_demo_data.sql` | Manual only: deletes all passengers, flights, bookings, audit rows and wallet transactions; admin accounts are kept. Then run `08` (and `09` locally) |
+| `database/01_schema.sql` | The 9 tables with primary/foreign keys, `UNIQUE`, `NOT NULL`, `CHECK` rules (`arrival_time > departure_time`, `origin_code != destination_code`, `base_fare > 0`, wallet never negative, ...), generated columns and indexes |
+| `database/02_seed.sql` | Reference data: airports, aircraft, cabin classes and the refund policy |
+| `database/03_logic.sql` | Views (`vw_FlightAvailability`, `vw_PublicFlightSchedule`, `vw_RouteRanking`), functions (`CalculateBaggageFee`, `SeatCabinCode`, `RefundPercent`), procedures (`CancelBooking`, `CancelBookingWithRefund`) and triggers |
+| `database/04_flight_schedule.sql` | Demo data: 90 flights on 18 routes (Dec 2026 – May 2027), added only when the `Flight` table is empty |
+| `database/05_demo_accounts.sql` | Demo data: the passenger and admin accounts listed in [resources.txt](resources.txt) |
 
-Normalization notes, the ER diagram, every view/procedure/function/trigger and the `EXPLAIN` index evidence are in [docs/database-notes.md](docs/database-notes.md).
+Every script can be run again safely: tables are created only if missing, seed rows use `INSERT IGNORE`, and views/routines are dropped and created again. On a new Docker volume MySQL runs all five automatically, in order.
+
+The ER diagram is `database/ER Diagram.png` (MySQL Workbench model: `database/ER_Diagram.mwb`). Normalization notes, every view/procedure/function/trigger and the `EXPLAIN` index evidence are in [docs/database-notes.md](docs/database-notes.md) (PDF version: [docs/database-documentation.pdf](docs/database-documentation.pdf)).
 
 ## Concurrency and integrity
 
@@ -92,22 +88,41 @@ Cancelling calls `CancelBookingWithRefund` per seat: the seat is released, the a
 
 The `uq_booking_active_seat` unique index is the last line of defence: even code that skips the checks cannot confirm the same seat twice.
 
-## Running locally
+## How to run and test
+
+There are two ways to try the system. Both use the same demo passenger and admin accounts, listed in [resources.txt](resources.txt).
+
+### Method 1: run locally from the project folder (Docker)
 
 Requirements: Docker Desktop (see [resources.txt](resources.txt) for every dependency).
 
+Open a terminal in the project folder (the one with `docker-compose.yml`) and run:
+
 ```bash
-cp .env.example .env          # optional: Google sign-in + SMTP settings
-docker compose up --build
+docker compose up -d
 ```
+
+This builds and starts three containers in the background: MySQL 8.0, the Flask backend and the React frontend. On the first start, MySQL runs the SQL scripts `01`–`05` automatically: tables, reference data, logic, the flight schedule and the demo accounts. This takes a few minutes. Until it finishes, flights may not load; wait and refresh. `docker compose ps` shows the containers.
 
 - Frontend: http://localhost:5173 (admin console: http://localhost:5173/admin/login)
 - API: http://localhost:5000/api/flights
-- MySQL: `localhost:3307`, user `root`
+- MySQL: `localhost:3307`, user `root` (password in `docker-compose.yml`), so it can be opened in MySQL Workbench
 
-The SQL scripts run automatically on the first start of a fresh volume, including the demo accounts and flight schedule. Their sign-in details are in [resources.txt](resources.txt). To start again from a clean database: `docker compose down -v`, then `docker compose up --build`.
+Optional: copy `.env.example` to `.env` before starting to enable Google sign-in and email sending. Without SMTP settings, email verification codes for new sign-ups are printed in `docker compose logs backend`.
 
-Without SMTP settings, email verification codes for new sign-ups are printed in `docker compose logs backend`.
+To stop: `docker compose down`. To start again from a clean database: `docker compose down -v`, then `docker compose up -d`.
+
+### Method 2: use the live hosted version (nothing to install)
+
+Open **https://airline-reservation-system-woad.vercel.app** (admin console: [/admin/login](https://airline-reservation-system-woad.vercel.app/admin/login)).
+
+| Tier | Hosted on |
+|---|---|
+| Frontend | React app on **Vercel** |
+| Backend | Flask API in a Docker container on **Azure App Service** (Web App). Vercel forwards `/api/*` to it |
+| Database | **Azure Database for MySQL** (MySQL 8.0, TLS required) |
+
+The live database holds the same flight schedule and demo accounts as a fresh local install. The first request after a quiet period can take a few seconds while the backend wakes up.
 
 ### Making another administrator
 
@@ -140,13 +155,15 @@ Sign out and sign in again on `/admin/login`.
 ## Project structure
 
 ```
-app.py               Flask app: flights, pricing, booking, tickets, cancellations, wallet
-auth.py              Authentication blueprint + admin_required
-admin.py             Admin blueprint: flight CRUD, bookings, analytics, audit
-seats.py             3-3 cabin layout validation
-db.py                MySQL connection (optional TLS CA via DB_SSL_CA)
-database/            00-09 SQL scripts, reset script, ER diagram
-frontend/            React SPA (pages/, routes/, components/, lib/)
-docs/                Database notes, video script, release notes
-resources.txt        Technologies, dependencies, demo logins
+app.py               Flask app: flights, booking, tickets, cancellations, wallet, admin API
+auth.py              Sign-up, login, Google sign-in, passwords, admin_required check
+db.py                MySQL connection (optional TLS certificate via DB_SSL_CA)
+requirements.txt     Python packages
+Dockerfile           Backend image (gunicorn)
+docker-compose.yml   Local setup: MySQL + backend + frontend
+.env.example         List of optional settings (copy to .env)
+database/            SQL scripts 01-05 and the ER diagram
+frontend/            React app (pages/, routes/, components/, lib/)
+docs/                Database documentation (Markdown + PDF), README thumbnail
+resources.txt        Technologies, dependencies, how to run, demo logins
 ```

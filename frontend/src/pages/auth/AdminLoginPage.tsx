@@ -29,7 +29,7 @@ export default function AdminLoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Signed in as staff (already, or just now) → straight into the console
+  // Signed in as an admin: go straight to the console
   useEffect(() => {
     if (authLoading || signingOut || !user?.is_admin) return;
     go(adminTarget(), { replace: true });

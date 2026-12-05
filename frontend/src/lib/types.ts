@@ -1,4 +1,4 @@
-// Core data interface matching MySQL vw_FlightAvailability view
+// A flight, as returned by the vw_FlightAvailability view
 export interface FlightSchedule {
   flight_id: number;
   origin_code: string;
@@ -16,7 +16,7 @@ export interface FlightSchedule {
   remaining_seats: number;
 }
 
-// Filter state for the flight discovery page
+// Filters on the flight search page
 export interface FlightFilters {
   maxFare: number;
   hideSoldOut: boolean;
@@ -24,7 +24,7 @@ export interface FlightFilters {
   sortBy: 'price_asc' | 'departure_asc' | 'availability_desc';
 }
 
-// Search parameters for the quick-filter HUD
+// Search form values
 export interface FlightSearchParams {
   origin: string;
   destination: string;
