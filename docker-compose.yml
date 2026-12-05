@@ -58,6 +58,7 @@ services:
       - "3307:3306"
     volumes:
       - db_data:/var/lib/mysql
+      - ./database/00_rename_user_table.sql:/docker-entrypoint-initdb.d/00_rename_user_table.sql
       - ./database/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
       - ./database/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql
       - ./database/03_logic.sql:/docker-entrypoint-initdb.d/03_logic.sql
@@ -65,6 +66,9 @@ services:
       - ./database/05_integrity_admin.sql:/docker-entrypoint-initdb.d/05_integrity_admin.sql
       - ./database/06_booking_pricing.sql:/docker-entrypoint-initdb.d/06_booking_pricing.sql
       - ./database/07_wallet_refunds.sql:/docker-entrypoint-initdb.d/07_wallet_refunds.sql
+      # Flight schedule, and the demo accounts (local installs only, never in production)
+      - ./database/08_flight_schedule.sql:/docker-entrypoint-initdb.d/08_flight_schedule.sql
+      - ./database/09_demo_accounts.sql:/docker-entrypoint-initdb.d/09_demo_accounts.sql
 
 volumes:
   db_data:

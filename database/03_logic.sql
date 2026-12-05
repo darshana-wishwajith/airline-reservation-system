@@ -128,11 +128,11 @@ DEALLOCATE PREPARE stmt;
 
 CREATE INDEX idx_flight_departure ON Flight(departure_time);
 
-SET @exist := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_name = 'Passenger' AND index_name = 'idx_passenger_email' AND table_schema = DATABASE());
+SET @exist := (SELECT COUNT(*) FROM information_schema.statistics WHERE table_name = 'User' AND index_name = 'idx_passenger_email' AND table_schema = DATABASE());
 
-SET @sqlstmt := IF(@exist > 0, 'DROP INDEX idx_passenger_email ON Passenger', 'SELECT ''Index does not exists''');
+SET @sqlstmt := IF(@exist > 0, 'DROP INDEX idx_passenger_email ON User', 'SELECT ''Index does not exists''');
 PREPARE stmt FROM @sqlstmt;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
-CREATE INDEX idx_passenger_email ON Passenger(email);
+CREATE INDEX idx_passenger_email ON User(email);

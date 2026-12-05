@@ -2,7 +2,7 @@
 -- 07 - Wallet and refunds (idempotent: safe to run on every deploy)
 --  * Refund_Policy: how much of a ticket is refunded, by notice given
 --  * Wallet_Transaction: ledger of every credit (refund) and debit (payment)
---  * Passenger.wallet_balance kept by a trigger on the ledger, never negative
+--  * User.wallet_balance kept by a trigger on the ledger, never negative
 --  * RefundPercent() + CancelBookingWithRefund(): cancel and credit the
 --    wallet in the same transaction
 -- =====================================================================
@@ -66,8 +66,8 @@ INSERT IGNORE INTO Refund_Policy (min_hours_before, refund_percent, label) VALUE
 -- ---------------------------------------------------------------------
 -- 2. Wallet ledger + balance
 -- ---------------------------------------------------------------------
-CALL ars_add_column('Passenger', 'wallet_balance', 'DECIMAL(10,2) NOT NULL DEFAULT 0.00');
-CALL ars_add_check('Passenger', 'chk_wallet_non_negative', 'wallet_balance >= 0');
+CALL ars_add_column('User', 'wallet_balance', 'DECIMAL(10,2) NOT NULL DEFAULT 0.00');
+CALL ars_add_check('User', 'chk_wallet_non_negative', 'wallet_balance >= 0');
 
 CREATE TABLE IF NOT EXISTS Wallet_Transaction(
 
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS Wallet_Transaction(
   description VARCHAR(255) NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
-  FOREIGN KEY (passenger_id) REFERENCES Passenger(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  FOREIGN KEY (passenger_id) REFERENCES User(id) ON DELETE RESTRICT ON UPDATE CASCADE,
   FOREIGN KEY (booking_id) REFERENCES Booking(id) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT chk_wallet_tx_sign CHECK (
     (type = 'REFUND' AND amount > 0) OR (type = 'PAYMENT' AND amount < 0)
@@ -100,7 +100,7 @@ CREATE TRIGGER trg_AfterWalletTransactionInsert
 AFTER INSERT ON Wallet_Transaction
 FOR EACH ROW
 BEGIN
-    UPDATE Passenger
+    UPDATE User
     SET wallet_balance = wallet_balance + NEW.amount
     WHERE id = NEW.passenger_id;
 END //
